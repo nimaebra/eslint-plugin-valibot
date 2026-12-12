@@ -14,6 +14,8 @@ ruleTester.run(
   noLengthCheckBeforeTrim as never,
   {
     valid: [
+      "import * as v from 'valibot'; v.pipe(v.string(), v.nonEmpty(), v.trimmed(), v.trim());",
+      "import * as v from 'valibot'; v.pipeAsync(v.string(), v.minLength(1), v.nonTrimmed(), v.trimStart());",
       {
         code: "import * as v from 'valibot'; v.pipe(v.string(), v.nonEmpty(), v.transform(() => ' value '), v.trim());",
       },

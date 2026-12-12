@@ -84,9 +84,13 @@ export const noLengthCheckBeforeTrim = createRule<Options, MessageIds>({
               : null;
           const isTrim = name !== null && TRIM_ACTION_NAMES.has(name);
 
+          // A whitespace check needs the original input. Never move a trim
+          // across it, even though the check preserves the string itself.
           if (
             argument.type !== 'CallExpression' ||
             !name ||
+            name === 'trimmed' ||
+            name === 'nonTrimmed' ||
             (!isTrim && !VALUE_PRESERVING_ACTION_NAMES.has(name))
           ) {
             checks.length = 0;

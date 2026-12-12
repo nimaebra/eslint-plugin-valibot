@@ -57,3 +57,5 @@ No, but the rule offers an editor suggestion that moves the trim action in front
 ## Analysis boundaries
 
 Checks and trims are compared only across known built-in validations and trim actions. Transformations, unknown actions, and spreads end the analysis, so an editor suggestion cannot move a trim across a change to the value.
+
+Valibot 1.6's `trimmed()` and `nonTrimmed()` also end the comparison. Moving a trim ahead of either check would change which strings pass.

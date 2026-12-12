@@ -25,8 +25,10 @@ export const VALUE_PRESERVING_ACTION_NAMES = new Set([
   'minLength',
   'minWords',
   'nonEmpty',
+  'nonTrimmed',
   'regex',
   'startsWith',
+  'trimmed',
   'url',
   'words',
 ]);

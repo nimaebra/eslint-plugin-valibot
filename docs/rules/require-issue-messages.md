@@ -44,6 +44,19 @@ const PasswordSchema = v.pipe(
 
 <!-- end auto-generated rule options -->
 
+## Whitespace validation
+
+Valibot 1.6 adds `trimmed()` and `nonTrimmed()`. Both take a message as their first argument. They check the original string and leave it unchanged. Use `trim()` to remove surrounding whitespace.
+
+```ts
+import * as v from 'valibot';
+
+const NameSchema = v.pipe(
+  v.string('Must be text'),
+  v.trimmed('Remove leading and trailing whitespace'),
+);
+```
+
 ## Autofix
 
 No. This rule does not provide autofix because creating meaningful, localized validation messages requires domain-specific wording.
