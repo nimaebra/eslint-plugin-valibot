@@ -4,7 +4,8 @@ import {
   createEmptyValibotImports,
   hasValibotImports,
 } from '../utils/collect-valibot-imports';
-import { isValibotCallOrAsync } from '../utils/is-valibot-call';
+import { canUnwrapSchema } from '../utils/can-unwrap-schema';
+import { getValibotCallVariant } from '../utils/is-valibot-call';
 
 type Options = [];
 type MessageIds = 'emptyPipe' | 'redundantPipe';
@@ -22,7 +23,7 @@ export const noEmptyPipe = createRule<Options, MessageIds>({
     messages: {
       emptyPipe: 'Avoid calling pipe() with no arguments.',
       redundantPipe:
-        'Avoid calling pipe() with only a single schema. Remove the pipe() wrapper.',
+        'This pipe has no actions. Remove the wrapper if you do not need its async behavior.',
     },
   },
   defaultOptions: [],
@@ -39,7 +40,8 @@ export const noEmptyPipe = createRule<Options, MessageIds>({
           return;
         }
 
-        if (!isValibotCallOrAsync(node, imports, 'pipe')) {
+        const variant = getValibotCallVariant(node, imports);
+        if (variant?.name !== 'pipe') {
           return;
         }
 
@@ -53,12 +55,15 @@ export const noEmptyPipe = createRule<Options, MessageIds>({
 
         if (node.arguments.length === 1) {
           const singleArg = node.arguments[0];
+          if (singleArg.type === 'SpreadElement') return;
           context.report({
             node,
             messageId: 'redundantPipe',
-            fix(fixer) {
-              return fixer.replaceText(node, sourceCode.getText(singleArg));
-            },
+            fix:
+              !variant.isAsync && canUnwrapSchema(node, singleArg, sourceCode)
+                ? (fixer) =>
+                    fixer.replaceText(node, sourceCode.getText(singleArg))
+                : null,
           });
         }
       },
