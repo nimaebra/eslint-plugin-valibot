@@ -136,6 +136,22 @@ describe('Valibot API coverage', () => {
     expect(missing).toEqual([]);
   });
 
+  it('keeps pipe actions out of the schema constructor list', () => {
+    const misclassified = valibotFunctions
+      .filter(([, fn]) => {
+        const kind = probeKind(fn)?.kind;
+        return (
+          kind === 'validation' ||
+          kind === 'transformation' ||
+          kind === 'metadata'
+        );
+      })
+      .map(([name]) => normalizeValibotApiName(name).replace(/Async$/u, ''))
+      .filter((name) => SCHEMA_CALL_NAMES.has(name));
+
+    expect(misclassified).toEqual([]);
+  });
+
   it('knows every async pipe action', () => {
     const missing = valibotFunctions
       .filter(([, fn]) => {
