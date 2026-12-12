@@ -7,6 +7,27 @@ import {
 
 describe('schema fix semantics', () => {
   it.each([
+    ['no-empty-pipe', 'v.pipeAsync(v.string())'],
+    ['no-single-member-union', 'v.unionAsync([v.string()])'],
+    ['prefer-picklist', "v.unionAsync([v.literal('a'), v.literal('b')])"],
+  ])('%s keeps async schemas asynchronous', (rule, expression) => {
+    const code = `const v = require('valibot'); const Schema = ${expression}; Schema.async;`;
+    const result = fixRule(rule, code);
+    expect(result.fixed).toBe(false);
+    expect(result.messages).toHaveLength(1);
+    expect(evaluateRuleCode(result.output)).toBe(true);
+  });
+
+  it.each(['optional', 'nullish', 'exactOptional'])(
+    'keeps a union around %s from accepting a missing key',
+    (wrapper) => {
+      const code = `const v = require('valibot'); const Schema = v.object({ id: v.union([v.${wrapper}(v.string())]) }); v.safeParse(Schema, {}).success;`;
+      const result = fixRule('no-single-member-union', code);
+      expect(result.fixed).toBe(false);
+      expect(evaluateRuleCode(result.output)).toBe(false);
+    },
+  );
+  it.each([
     [
       'no-redundant-schema-wrappers',
       'v.optional(/* keep */ v.optional(v.string()))',
@@ -28,6 +49,12 @@ describe('schema fix semantics', () => {
     expect(result.messages).toHaveLength(1);
   });
   it.each([
+    ['no-empty-pipe', 'v.pipe(v.string())'],
+    ['no-single-member-union', 'v.union([v.string()])'],
+    [
+      'prefer-picklist',
+      "v.union([v.literal(''), v.literal('b')], 'Choose a value')",
+    ],
     ['no-redundant-schema-wrappers', 'v.optional(v.optional(v.string()))'],
     ['prefer-nullish', 'v.optional(v.nullable(v.string()))'],
     ['prefer-nullish', 'v.nullableAsync(v.optionalAsync(v.string()))'],

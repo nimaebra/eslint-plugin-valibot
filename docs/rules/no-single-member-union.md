@@ -12,7 +12,7 @@ Disallow Valibot `union()` calls with only one schema option.
 
 ## Why
 
-`union([schema])` is equivalent to `schema` and adds unnecessary runtime work. Use the inner schema directly.
+A union with one option usually adds unnecessary work. Check whether the wrapper affects missing keys before removing it. For example, `v.object({ id: v.union([v.optional(v.string())]) })` requires the key, while `v.object({ id: v.optional(v.string()) })` accepts an empty object.
 
 ## Incorrect
 
@@ -34,18 +34,11 @@ const StringSchema = v.string();
 
 ## Async APIs
 
-The rule also simplifies a single-member `unionAsync()` to the inner schema:
-
-```ts
-import * as v from 'valibot';
-
-const RedundantSchema = v.unionAsync([v.string()]);
-const Schema = v.string();
-```
+The rule reports single-member `unionAsync()` calls without fixing them because the inner schema may be synchronous.
 
 ## Autofix
 
-Yes, when the union has no extra arguments. If the union has a custom issue message, the rule still reports it but leaves the fix to you so the message is not accidentally discarded.
+The rule unwraps a synchronous union when it contains a recognized non-optional constructor such as `v.string()` and has no comments or extra arguments. It leaves custom messages, schema references and potentially optional members for manual review.
 
 ## Further Reading
 

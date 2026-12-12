@@ -8,7 +8,7 @@ import {
   type ValibotImports,
 } from '../utils/collect-valibot-imports';
 import { getValibotCalleeText } from '../utils/callee-text';
-import { isValibotCall, isValibotCallOrAsync } from '../utils/is-valibot-call';
+import { getValibotCallVariant, isValibotCall } from '../utils/is-valibot-call';
 
 type Options = [];
 type MessageIds = 'preferPicklist';
@@ -38,12 +38,9 @@ export const preferPicklist = createRule<Options, MessageIds>({
         imports = collectValibotImports(node, context.sourceCode);
       },
       CallExpression(node) {
-        if (
-          !hasValibotImports(imports) ||
-          !isValibotCallOrAsync(node, imports, 'union')
-        ) {
-          return;
-        }
+        if (!hasValibotImports(imports)) return;
+        const variant = getValibotCallVariant(node, imports);
+        if (variant?.name !== 'union') return;
 
         const optionsArg = node.arguments[0];
 
@@ -67,13 +64,20 @@ export const preferPicklist = createRule<Options, MessageIds>({
           'picklist',
         );
 
+        const message = node.arguments[1];
         context.report({
           node,
           messageId: 'preferPicklist',
           fix:
             preferredCalleeText &&
+            !variant.isAsync &&
+            !node.optional &&
+            !node.typeArguments &&
             sourceCode.getCommentsInside(node).length === 0 &&
-            (node.arguments.length === 1 || node.arguments.length === 2)
+            (node.arguments.length === 1 ||
+              (node.arguments.length === 2 &&
+                message.type === 'Literal' &&
+                typeof message.value === 'string'))
               ? (fixer) =>
                   fixer.replaceText(
                     node,

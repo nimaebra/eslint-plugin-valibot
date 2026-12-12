@@ -11,6 +11,7 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-empty-pipe', noEmptyPipe as never, {
   valid: [
+    "import * as v from 'valibot'; v.pipe(...steps); v.pipeAsync(...steps);",
     {
       code: "import { pipe, string, minLength } from 'valibot';\nconst Schema = pipe(string(), minLength(5));",
     },
@@ -22,13 +23,29 @@ ruleTester.run('no-empty-pipe', noEmptyPipe as never, {
     },
   ],
   invalid: [
+    ...[
+      'v.pipe(/* keep */ v.string())',
+      'v.pipe(flag ? left : right).type',
+      'v.pipe((prepare(), schema))',
+      'v.pipeAsync(schema)',
+    ].map((expression) => ({
+      code: `import * as v from 'valibot'; const Schema = ${expression};`,
+      output: null,
+      errors: [{ messageId: 'redundantPipe' }],
+    })),
+    {
+      code: "const { pipe: wrap } = require('valibot'); const Schema = wrap(schemas.id);",
+      output:
+        "const { pipe: wrap } = require('valibot'); const Schema = schemas.id;",
+      errors: [{ messageId: 'redundantPipe' }],
+    },
     {
       code: "import * as v from 'valibot';\nconst Schema = v.pipeAsync();",
       errors: [{ messageId: 'emptyPipe' }],
     },
     {
       code: "import * as v from 'valibot';\nconst Schema = v.pipeAsync(v.string());",
-      output: "import * as v from 'valibot';\nconst Schema = v.string();",
+      output: null,
       errors: [{ messageId: 'redundantPipe' }],
     },
     {

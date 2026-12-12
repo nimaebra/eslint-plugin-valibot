@@ -6,7 +6,30 @@ import {
   createEmptyValibotImports,
   hasValibotImports,
 } from '../utils/collect-valibot-imports';
-import { isValibotCallOrAsync } from '../utils/is-valibot-call';
+import { canUnwrapSchema } from '../utils/can-unwrap-schema';
+import { getValibotCallVariant } from '../utils/is-valibot-call';
+
+// Unwrapping an optional, exactOptional or nullish schema can turn a required
+// object key into an optional one. Only unwrap known non-optional constructors.
+const SAFE_MEMBERS = new Set([
+  'array',
+  'bigint',
+  'boolean',
+  'date',
+  'literal',
+  'looseObject',
+  'nan',
+  'null',
+  'number',
+  'object',
+  'picklist',
+  'strictObject',
+  'string',
+  'symbol',
+  'tuple',
+  'undefined',
+  'void',
+]);
 
 type Options = [];
 type MessageIds = 'singleMemberUnion';
@@ -23,7 +46,7 @@ export const noSingleMemberUnion = createRule<Options, MessageIds>({
     schema: [],
     messages: {
       singleMemberUnion:
-        'Avoid calling union() with a single schema. Use the inner schema directly.',
+        'Review this single-member union. Use the inner schema directly if it preserves validation behavior.',
     },
   },
   defaultOptions: [],
@@ -36,12 +59,9 @@ export const noSingleMemberUnion = createRule<Options, MessageIds>({
         imports = collectValibotImports(node, context.sourceCode);
       },
       CallExpression(node) {
-        if (
-          !hasValibotImports(imports) ||
-          !isValibotCallOrAsync(node, imports, 'union')
-        ) {
-          return;
-        }
+        if (!hasValibotImports(imports)) return;
+        const variant = getValibotCallVariant(node, imports);
+        if (variant?.name !== 'union') return;
 
         const singleMember = getSingleUnionMember(node);
 
@@ -49,12 +69,20 @@ export const noSingleMemberUnion = createRule<Options, MessageIds>({
           return;
         }
 
+        const member =
+          singleMember.type === 'CallExpression'
+            ? getValibotCallVariant(singleMember, imports)
+            : null;
         context.report({
           node,
           messageId: 'singleMemberUnion',
           fix:
             node.arguments.length === 1 &&
-            isSafeReplacementExpression(singleMember)
+            !variant.isAsync &&
+            member &&
+            !member.isAsync &&
+            SAFE_MEMBERS.has(member.name) &&
+            canUnwrapSchema(node, singleMember, sourceCode)
               ? (fixer) =>
                   fixer.replaceText(node, sourceCode.getText(singleMember))
               : null,
@@ -84,12 +112,4 @@ function getSingleUnionMember(
   }
 
   return member;
-}
-
-function isSafeReplacementExpression(expression: TSESTree.Expression): boolean {
-  return (
-    expression.type === 'Identifier' ||
-    expression.type === 'CallExpression' ||
-    expression.type === 'MemberExpression'
-  );
 }

@@ -40,7 +40,7 @@ const StatusSchema = v.picklist(['active', 'inactive', 'archived']);
 
 ## Async APIs
 
-String-literal unions are also recognized in `unionAsync()`. The replacement is the synchronous `picklist()`, which can also be used by async parents and parsing APIs:
+The rule reports `unionAsync()` without fixing it. Switching to `picklist()` changes the schema's `async` flag. If the caller accepts synchronous schemas, you can make the change manually.
 
 ```ts
 import * as v from 'valibot';
@@ -51,7 +51,7 @@ const Schema = v.picklist(['admin', 'user']);
 
 ## Autofix
 
-Yes, when the union options are all literal string schemas and a usable `picklist` callee is available in the current import style.
+The rule fixes synchronous string-literal unions when a usable `picklist` binding is available. It preserves literal string messages. Other message expressions may depend on union-specific issue details, so the rule leaves them for manual review.
 
 Unions containing comments are reported without an autofix, so `--fix` preserves those comments. Convert these unions manually while keeping any explanations attached to the options or message.
 

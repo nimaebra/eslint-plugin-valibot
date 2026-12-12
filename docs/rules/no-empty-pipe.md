@@ -14,7 +14,7 @@ This rule ensures that `pipe()` calls are only used when chaining validation or 
 
 In Valibot, `pipe()` is used to connect a base schema with validation or transformation actions (e.g. `pipe(string(), nonEmpty(), trim())`).
 
-- Calling `pipe()` with no arguments is an invalid operation that triggers an error at runtime or compile-time.
+- Calling `pipe()` with no arguments leaves the pipeline without a base schema.
 - Calling `pipe(string())` with only a single schema is redundant. It introduces unnecessary function calls and object allocation at runtime without adding any validation or transformation behavior. It should be simplified directly to `string()`.
 
 ## Incorrect
@@ -45,18 +45,11 @@ const PipedSchema = v.pipe(v.string(), v.email(), v.trim());
 
 ## Async APIs
 
-`pipeAsync()` is checked too. A single-argument call is simplified to its inner schema:
-
-```ts
-import * as v from 'valibot';
-
-const RedundantSchema = v.pipeAsync(v.string());
-const Schema = v.string();
-```
+The rule reports single-argument `pipeAsync()` calls without fixing them. Removing the wrapper can change the schema's `async` flag.
 
 ## Autofix
 
-Yes, this rule automatically rewrites single-argument pipes to extract the inner schema (e.g., `pipe(string())` becomes `string()`).
+The rule unwraps simple synchronous calls such as `pipe(string())`. It leaves comments and complex expressions intact. A spread such as `pipe(...steps)` can supply several arguments, so the rule skips it.
 
 ## Further Reading
 

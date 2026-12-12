@@ -33,6 +33,8 @@ ruleTester.run('prefer-picklist', preferPicklist as never, {
       "v.union([v.literal(/* public status */ 'A'), v.literal('B')])",
       "v.union([v.literal('A'), v.literal('B')], /* translated */ 'Invalid')",
       "v.unionAsync([v.literal('A'), // keep this status\nv.literal('B')])",
+      "v.union([v.literal('A'), v.literal('B')], issue => issue.issues.length)",
+      "v.union([v.literal('A'), v.literal('B')], ...messages)",
     ].map((expression) => ({
       code: `import * as v from 'valibot';\nconst Schema = ${expression};`,
       output: null,
@@ -40,8 +42,7 @@ ruleTester.run('prefer-picklist', preferPicklist as never, {
     })),
     {
       code: "import * as v from 'valibot';\nconst Schema = v.unionAsync([v.literal('a'), v.literal('b')]);",
-      output:
-        "import * as v from 'valibot';\nconst Schema = v.picklist(['a', 'b']);",
+      output: null,
       errors: [{ messageId: 'preferPicklist' }],
     },
     {
