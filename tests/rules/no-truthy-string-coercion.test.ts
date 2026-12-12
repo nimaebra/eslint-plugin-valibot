@@ -33,6 +33,11 @@ new RuleTester().run(
       },
     ],
     invalid: [
+      { code: `${ns}v.pipe(v.string(), v.trimmed(), v.toBoolean());`, errors },
+      {
+        code: `${ns}v.pipeAsync(v.string(), v.nonTrimmed(), v.transform(Boolean));`,
+        errors,
+      },
       { code: `${ns}v.pipe(v.string(), v.toBoolean());`, errors },
       {
         code: `${ns}v.pipe(v.picklist(['true', 'false']), v.toBoolean());`,

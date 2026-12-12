@@ -11,6 +11,8 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('require-issue-messages', requireIssueMessages as never, {
   valid: [
+    "import * as v from 'valibot'; v.trimmed('Remove outer spaces'); v.nonTrimmed('Expected whitespace');",
+    "import { message, trimmed as clean } from 'valibot'; message(clean(), 'Remove outer spaces');",
     {
       code: "import { object, optional, required, string } from 'valibot';\nconst Schema = required(object({ name: optional(string('Must be text')) }, 'Invalid'), ['name'], 'Name is required');",
     },
@@ -34,6 +36,13 @@ ruleTester.run('require-issue-messages', requireIssueMessages as never, {
     },
   ],
   invalid: [
+    {
+      code: "import { trimmed as clean, nonTrimmed } from 'valibot'; clean(); nonTrimmed(undefined);",
+      errors: [
+        { messageId: 'missingIssueMessage', data: { name: 'trimmed' } },
+        { messageId: 'missingIssueMessage', data: { name: 'nonTrimmed' } },
+      ],
+    },
     {
       code: "import { object, optional, required, string } from 'valibot';\nconst Schema = required(object({ name: optional(string('Must be text')) }, 'Invalid'), ['name']);",
       errors: [

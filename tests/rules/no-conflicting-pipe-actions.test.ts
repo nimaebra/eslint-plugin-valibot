@@ -48,6 +48,10 @@ ruleTester.run(
       },
     ],
     invalid: [
+      ...['trimmed', 'nonTrimmed'].map((name) => ({
+        code: `import * as v from 'valibot'; v.pipe(v.string(), v.minLength(4), v.${name}(), v.maxLength(2));`,
+        errors: [{ messageId: 'conflictingPipeActions' }],
+      })),
       {
         code: "import * as v from 'valibot'; v.pipe(v.string(), v.length(2), v.length(3));",
         errors: [
