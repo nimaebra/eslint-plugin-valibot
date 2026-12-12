@@ -93,7 +93,7 @@ export const noUnawaitedParseAsync = createRule<Options, MessageIds>({
 
         if (parent.id.type === 'ObjectPattern') {
           const property = parent.id.properties.find(
-            (candidate): candidate is TSESTree.Property =>
+            (candidate): candidate is TSESTree.ObjectPatternProperty =>
               candidate.type === 'Property' &&
               !candidate.computed &&
               candidate.key.type === 'Identifier' &&

@@ -13,6 +13,8 @@ The plugin ships with both flat-config and legacy-config presets, plus individua
 
 ## Rules
 
+<!-- prettier-ignore-start -->
+
 <!-- begin auto-generated rules list -->
 
 💼 Configurations enabled in.\
@@ -63,6 +65,8 @@ The plugin ships with both flat-config and legacy-config presets, plus individua
 | [require-issue-messages](docs/rules/require-issue-messages.md)                             | Require explicit custom issue messages on Valibot schemas and issue-producing actions.                          |      | 🔒   |    |    |
 
 <!-- end auto-generated rules list -->
+
+<!-- prettier-ignore-end -->
 
 Every rule has its own documentation page under [docs/rules](docs/rules).
 
