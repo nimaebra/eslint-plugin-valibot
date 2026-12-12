@@ -1,5 +1,18 @@
 # eslint-plugin-valibot
 
+## 1.7.0
+
+### Minor Changes
+
+- 1a7e913: Check invocations of `parser()` and `parserAsync()` in `no-unguarded-parse` using the existing `parse` and `parseAsync` settings. Detect unhandled promises from `parserAsync()` in `no-unawaited-parse-async`.
+- fabbe57: Recognize Valibot 1.6's `trimmed()` and `nonTrimmed()` in issue message checks and pipeline analysis. Keep trim suggestions from moving transformations across these validators.
+
+### Patch Changes
+
+- 9c08944: Make `no-empty-pipe`, `no-single-member-union` and `prefer-picklist` preserve async schemas and comments. Skip spread-only pipes and avoid rewrites that can change expression precedence, missing-key validation or custom message behavior.
+- 1e92720: Allow Valibot's `InferIssue<typeof Schema>` in `no-schema-as-type`. Stop treating `readonly()` actions as schema declarations in type, naming and recreation checks.
+- 217c954: Update the runtime TypeScript ESLint utilities and refresh the lockfile to resolve security advisories in cross-spawn and minimatch.
+
 ## 1.6.0
 
 ### Minor Changes
