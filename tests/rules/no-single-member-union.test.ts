@@ -23,8 +23,13 @@ ruleTester.run('no-single-member-union', noSingleMemberUnion as never, {
   ],
   invalid: [
     {
+      code: "import * as v from 'valibot'; const Schema = v.union([/* keep */ v.string()]);",
+      output: null,
+      errors: [{ messageId: 'singleMemberUnion' }],
+    },
+    {
       code: "import * as v from 'valibot';\nconst Schema = v.unionAsync([v.string()]);",
-      output: "import * as v from 'valibot';\nconst Schema = v.string();",
+      output: null,
       errors: [{ messageId: 'singleMemberUnion' }],
     },
     {
