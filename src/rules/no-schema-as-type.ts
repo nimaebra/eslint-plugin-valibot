@@ -14,7 +14,11 @@ import {
 } from '../utils/collect-valibot-imports';
 import { getSchemaBindingName } from '../utils/schema-identifiers';
 
-const ALLOWED_INFER_TYPE_NAMES = new Set(['InferInput', 'InferOutput']);
+const ALLOWED_INFER_TYPE_NAMES = new Set([
+  'InferInput',
+  'InferOutput',
+  'InferIssue',
+]);
 
 type Options = [];
 type MessageIds = 'noSchemaAsType';

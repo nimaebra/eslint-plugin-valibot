@@ -13,6 +13,10 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-schema-as-type', noSchemaAsType as never, {
   valid: [
+    "import * as v from 'valibot'; const Schema = v.string(); type Issue = v.InferIssue<typeof Schema>;",
+    "import { objectAsync, type InferIssue as IssueOf } from 'valibot'; const Schema = objectAsync({}); type Issue = IssueOf<typeof Schema>;",
+    "import { string } from 'valibot'; import type { InferIssue } from 'valibot'; const Schema = string(); type Issue = InferIssue<typeof Schema>;",
+    "import * as v from 'valibot'; const action = v.readonly(); type Action = typeof action;",
     {
       code: "import * as v from 'valibot';\nconst UserSchema = v.objectAsync({ id: v.string() });\ntype User = v.InferOutput<typeof UserSchema>;",
     },
@@ -27,6 +31,14 @@ ruleTester.run('no-schema-as-type', noSchemaAsType as never, {
     },
   ],
   invalid: [
+    {
+      code: "import * as v from 'valibot'; import type { InferIssue } from 'other'; const Schema = v.string(); type Issue = InferIssue<typeof Schema>;",
+      errors: [{ messageId: 'noSchemaAsType' }],
+    },
+    {
+      code: "import { string, type InferIssue } from 'valibot'; const Schema = string(); function run() { type InferIssue<T> = T; type Issue = InferIssue<typeof Schema>; }",
+      errors: [{ messageId: 'noSchemaAsType' }],
+    },
     {
       code: "import * as v from 'valibot';\nconst UserSchema = v.objectAsync({ id: v.string() });\ntype User = typeof UserSchema;",
       errors: [

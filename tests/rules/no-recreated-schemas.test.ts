@@ -11,6 +11,7 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-recreated-schemas', noRecreatedSchemas as never, {
   valid: [
+    "import * as v from 'valibot'; const makeAction = () => v.readonly();",
     {
       code: "import * as v from 'valibot';\nconst UserSchema = v.object({ name: v.string() });\nexport { UserSchema };",
     },
