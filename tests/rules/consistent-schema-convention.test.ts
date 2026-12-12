@@ -16,6 +16,7 @@ ruleTester.run(
   consistentSchemaConvention as never,
   {
     valid: [
+      "import * as v from 'valibot'; export const makeReadonly = v.readonly();",
       {
         code: 'const user = other.object({}); export { user }; export type User = InferOutput<typeof user>;',
       },

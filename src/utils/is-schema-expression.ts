@@ -45,7 +45,6 @@ export const SCHEMA_CALL_NAMES = new Set([
   'picklist',
   'pipe',
   'promise',
-  'readonly',
   'record',
   'required',
   'set',
