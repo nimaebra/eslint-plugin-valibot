@@ -1,12 +1,14 @@
 # valibot/no-unguarded-parse
 
-📝 Require Valibot parse(), assert() and parseAsync() calls to be guarded against validation errors.
+📝 Require guards for throwing Valibot parse calls, assertions and parser invocations.
 
 💼 This rule is enabled in the following configs: ✅ `recommended`, 🔒 `strict`.
 
 <!-- end auto-generated rule header -->
 
 Require `parse()`, `assert()` and `parseAsync()` calls to be guarded against validation errors.
+
+The rule also checks calls to the functions returned by `parser()` and `parserAsync()`. Creating a parser does not run validation. Guard the call that supplies the input, whether you invoke the parser immediately or through a local `const` binding.
 
 A `parse()` or `assert()` call counts as guarded when it sits inside the `try` block of a `try/catch` in the same function. For `parseAsync()`, the promise must also be awaited inside that block. Returning the promise without `await` lets its rejection escape the local `catch`. A `try/finally` without `catch` does not count as a guard.
 
@@ -24,6 +26,9 @@ import * as v from 'valibot';
 const value = v.parse(v.string(), input);
 
 const user = v.parseAsync(UserSchema, input);
+
+const readUser = v.parser(UserSchema);
+readUser(input);
 
 async function loadUser(input) {
   try {
@@ -51,6 +56,9 @@ try {
 const result = v.safeParse(v.string(), input);
 
 const user = v.parseAsync(UserSchema, input).catch(() => null);
+
+const readUser = v.parserAsync(UserSchema);
+const parsed = await readUser(input).catch(handleError);
 
 const savedUser = v
   .parseAsync(UserSchema, input)
@@ -114,7 +122,7 @@ A function's name comes from its declaration, the variable it is assigned to, or
 
 Default: `["parse", "assert", "parseAsync"]`
 
-Which throwing Valibot functions to check. Remove `parseAsync` to keep this rule's behavior from before `parseAsync()` support was added.
+The `parse` setting also covers calls through `parser()`. The `parseAsync` setting also covers calls through `parserAsync()`. Remove the corresponding setting to disable both forms.
 
 <!-- end auto-generated rule options -->
 
@@ -127,6 +135,8 @@ No. This rule does not provide autofix because introducing try/catch boundaries 
 - [Valibot parse() API](https://valibot.dev/api/parse/)
 - [Valibot assert() API](https://valibot.dev/api/assert/)
 - [Valibot parseAsync() API](https://valibot.dev/api/parseAsync/)
+- [Valibot parser() API](https://valibot.dev/api/parser/)
+- [Valibot parserAsync() API](https://valibot.dev/api/parserAsync/)
 - [Valibot safeParse() API](https://valibot.dev/api/safeParse/)
 - [Valibot safeParseAsync() API](https://valibot.dev/api/safeParseAsync/)
 - [Valibot is() API](https://valibot.dev/api/is/)

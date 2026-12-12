@@ -6,9 +6,10 @@ import {
   createEmptyValibotImports,
   hasValibotImports,
 } from '../utils/collect-valibot-imports';
-import { getValibotCallName } from '../utils/is-valibot-call';
-
-const ASYNC_PARSE_NAMES = new Set(['parseAsync', 'safeParseAsync']);
+import {
+  getParseCallDisplayName,
+  getValibotParseCallName,
+} from '../utils/valibot-parse-call';
 
 // Reading these on the promise itself is how it is meant to be handled.
 const PROMISE_PROPERTIES = new Set(['catch', 'finally', 'then']);
@@ -22,7 +23,7 @@ export const noUnawaitedParseAsync = createRule<Options, MessageIds>({
     type: 'problem',
     docs: {
       description:
-        'Disallow using the result of Valibot parseAsync() or safeParseAsync() without awaiting it.',
+        'Disallow using a Valibot async parse result without awaiting it.',
     },
     hasSuggestions: true,
     schema: [],
@@ -48,20 +49,26 @@ export const noUnawaitedParseAsync = createRule<Options, MessageIds>({
           return;
         }
 
-        const name = getValibotCallName(node, imports);
-
-        if (!name || !ASYNC_PARSE_NAMES.has(name)) {
+        const parseCallName = getValibotParseCallName(
+          node,
+          imports,
+          sourceCode,
+        );
+        if (!parseCallName?.endsWith('Async')) {
           return;
         }
 
-        const parent = node.parent;
+        const name = getParseCallDisplayName(node, parseCallName);
+        const call =
+          node.parent.type === 'ChainExpression' ? node.parent : node;
+        const parent = call.parent;
         const canAwait = isAwaitAllowed(node);
         const suggestAwait = (
           fix: TSESLint.ReportFixFunction,
         ): TSESLint.SuggestionReportDescriptor<MessageIds>[] =>
           canAwait ? [{ messageId: 'addAwait', data: { name }, fix }] : [];
         const awaitCall: TSESLint.ReportFixFunction = (fixer) =>
-          fixer.insertTextBefore(node, 'await ');
+          fixer.insertTextBefore(call, 'await ');
 
         if (parent.type === 'ExpressionStatement') {
           context.report({
@@ -73,7 +80,7 @@ export const noUnawaitedParseAsync = createRule<Options, MessageIds>({
           return;
         }
 
-        const directProperty = getNonPromisePropertyName(parent, node);
+        const directProperty = getNonPromisePropertyName(parent, call);
 
         if (directProperty) {
           context.report({
@@ -81,13 +88,13 @@ export const noUnawaitedParseAsync = createRule<Options, MessageIds>({
             messageId: 'propertyOnPromise',
             data: { name, property: directProperty },
             suggest: suggestAwait((fixer) =>
-              fixer.replaceText(node, `(await ${sourceCode.getText(node)})`),
+              fixer.replaceText(call, `(await ${sourceCode.getText(call)})`),
             ),
           });
           return;
         }
 
-        if (parent.type !== 'VariableDeclarator' || parent.init !== node) {
+        if (parent.type !== 'VariableDeclarator' || parent.init !== call) {
           return;
         }
 
@@ -142,13 +149,23 @@ export const noUnawaitedParseAsync = createRule<Options, MessageIds>({
 
     // `await` is valid inside async functions and at the top level of modules.
     function isAwaitAllowed(node: TSESTree.Node): boolean {
-      for (let current = node.parent; current; current = current.parent) {
+      for (
+        let child = node, current = node.parent;
+        current;
+        child = current, current = current.parent
+      ) {
+        if (
+          current.type === 'StaticBlock' ||
+          (current.type === 'PropertyDefinition' && current.value === child)
+        )
+          return false;
+
         if (
           current.type === 'ArrowFunctionExpression' ||
           current.type === 'FunctionDeclaration' ||
           current.type === 'FunctionExpression'
         ) {
-          return current.async;
+          return current.async && current.body === child;
         }
       }
 

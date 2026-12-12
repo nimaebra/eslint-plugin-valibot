@@ -1,4 +1,5 @@
 import { RuleTester } from 'eslint';
+import tseslint from 'typescript-eslint';
 
 import { noUnguardedParse } from '../../src/rules';
 
@@ -9,8 +10,34 @@ const ruleTester = new RuleTester({
   },
 });
 
+const ns = "import * as v from 'valibot'; ";
+
 ruleTester.run('no-unguarded-parse', noUnguardedParse as never, {
   valid: [
+    `${ns}v.parser(Schema); v.parserAsync(Schema); v.safeParser(Schema)(input);`,
+    `${ns}const read = v.parser(Schema); try { read(input); } catch (error) { log(error); }`,
+    `${ns}const read = v.parserAsync(Schema); try { await read?.(input); } catch {}`,
+    `${ns}v.parserAsync(Schema)(input).then(save).catch(handle);`,
+    `${ns}const read = v.parserAsync(Schema); read(input).then(save, handle);`,
+    `${ns}const read = v.parser(Schema); function f(read) { return read(input); }`,
+    `${ns}let read = v.parser(Schema); read = other; read(input);`,
+    `${ns}const read = other.parser(Schema); read(input);`,
+    {
+      code: `${ns}v.parser(Schema)(input);`,
+      options: [{ functions: ['parseAsync'] }],
+    },
+    {
+      code: `${ns}v.parserAsync(Schema)(input);`,
+      options: [{ functions: ['parse'] }],
+    },
+    {
+      code: `${ns}const read = v.parser(Schema); read(input);`,
+      options: [{ allowAtModuleScope: true }],
+    },
+    {
+      code: `${ns}const read = v.parser(Schema); function loader() { return read(input); }`,
+      options: [{ allowInFunctions: ['loader'] }],
+    },
     {
       code: "import * as v from 'valibot'; const p = v.parseAsync(Schema, input).then(value => value).catch(() => null);",
     },
@@ -79,6 +106,41 @@ ruleTester.run('no-unguarded-parse', noUnguardedParse as never, {
     },
   ],
   invalid: [
+    {
+      code: `${ns}v.parser(Schema)(input);`,
+      errors: [
+        {
+          messageId: 'unguardedParserCall',
+          data: { functionName: 'parser(…)', safeFunctionName: 'safeParser' },
+        },
+      ],
+    },
+    {
+      code: "import { parser as make } from 'jsr:@valibot/valibot'; const read = make(Schema) as Reader; const alias = read; alias(input);",
+      languageOptions: { parser: tseslint.parser },
+      options: [{ functions: ['parse'] }],
+      errors: [
+        {
+          messageId: 'unguardedParserCall',
+          data: { functionName: 'alias', safeFunctionName: 'safeParser' },
+        },
+      ],
+    },
+    {
+      code: "const { parserAsync: make } = require('valibot'); const read = make(Schema); try { read(input); } catch {}",
+      languageOptions: { sourceType: 'commonjs' },
+      options: [{ functions: ['parseAsync'] }],
+      errors: [
+        {
+          messageId: 'unguardedParserCall',
+          data: { functionName: 'read', safeFunctionName: 'safeParserAsync' },
+        },
+      ],
+    },
+    {
+      code: `${ns}v.parserAsync(Schema)(input).catch(undefined);`,
+      errors: [{ messageId: 'unguardedParserCall' }],
+    },
     {
       code: "import * as v from 'valibot'; async function run() { try { return v.parseAsync(Schema, input); } catch { return null; } }",
       errors: [{ messageId: 'unguardedParserCall' }],

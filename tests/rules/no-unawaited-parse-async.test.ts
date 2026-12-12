@@ -13,6 +13,10 @@ const NS = "import * as v from 'valibot';\n";
 
 ruleTester.run('no-unawaited-parse-async', noUnawaitedParseAsync as never, {
   valid: [
+    `${NS}v.parserAsync(Schema); v.parser(Schema)(input);`,
+    `${NS}const read = v.parserAsync(Schema); await read(input); read(input).catch(handle);`,
+    `${NS}const read = v.parserAsync(Schema); function run(read) { read(input); }`,
+    `${NS}let read = v.parserAsync(Schema); read = other; read(input);`,
     {
       code: `${NS}async function handle(input) {\n  const result = await v.safeParseAsync(Schema, input);\n  return result.success;\n}`,
     },
@@ -36,6 +40,44 @@ ruleTester.run('no-unawaited-parse-async', noUnawaitedParseAsync as never, {
     },
   ],
   invalid: [
+    {
+      code: `${NS}v.parserAsync(Schema)(input).name;`,
+      errors: [
+        {
+          messageId: 'propertyOnPromise',
+          data: { name: 'parserAsync(…)', property: 'name' },
+          suggestions: [
+            {
+              messageId: 'addAwait',
+              output: `${NS}(await v.parserAsync(Schema)(input)).name;`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      code: `${NS}const read = v.parserAsync(Schema); const alias = read; alias(input);`,
+      errors: [
+        {
+          messageId: 'floatingPromise',
+          data: { name: 'alias' },
+          suggestions: [
+            {
+              messageId: 'addAwait',
+              output: `${NS}const read = v.parserAsync(Schema); const alias = read; await alias(input);`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      code: `${NS}const read = v.parserAsync(Schema); async function f(user = read(input).name) {}`,
+      errors: [{ messageId: 'propertyOnPromise', suggestions: [] }],
+    },
+    {
+      code: `${NS}const read = v.parserAsync(Schema); class Example { static { read(input); } }`,
+      errors: [{ messageId: 'floatingPromise', suggestions: [] }],
+    },
     {
       code: `${NS}async function handle(input) {\n  v.parseAsync(Schema, input);\n}`,
       errors: [

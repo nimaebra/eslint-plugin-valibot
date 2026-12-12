@@ -9,20 +9,27 @@ import {
   collectValibotImports,
   createEmptyValibotImports,
   hasValibotImports,
-  type ValibotImports,
 } from '../utils/collect-valibot-imports';
-import { getValibotCallName } from '../utils/is-valibot-call';
+import {
+  getParseCallDisplayName,
+  getValibotParseCallName,
+} from '../utils/valibot-parse-call';
 
 const GUARDED_FUNCTIONS = ['parse', 'assert', 'parseAsync'] as const;
 
 type GuardedFunction = (typeof GUARDED_FUNCTIONS)[number];
 
-// The non-throwing alternative suggested for each guarded function.
-const SAFE_ALTERNATIVES: Record<GuardedFunction, string> = {
-  assert: 'is',
-  parse: 'safeParse',
-  parseAsync: 'safeParseAsync',
-};
+// Parser invocations share the option of the parse function they call.
+const GUARDED_CALLS = new Map<
+  string,
+  { option: GuardedFunction; alternative: string }
+>([
+  ['assert', { option: 'assert', alternative: 'is' }],
+  ['parse', { option: 'parse', alternative: 'safeParse' }],
+  ['parser', { option: 'parse', alternative: 'safeParser' }],
+  ['parseAsync', { option: 'parseAsync', alternative: 'safeParseAsync' }],
+  ['parserAsync', { option: 'parseAsync', alternative: 'safeParserAsync' }],
+]);
 
 type Options = [
   {
@@ -39,7 +46,7 @@ export const noUnguardedParse = createRule<Options, MessageIds>({
     type: 'problem',
     docs: {
       description:
-        'Require Valibot parse(), assert() and parseAsync() calls to be guarded against validation errors.',
+        'Require guards for throwing Valibot parse calls, assertions and parser invocations.',
     },
     schema: [
       {
@@ -60,7 +67,8 @@ export const noUnguardedParse = createRule<Options, MessageIds>({
           },
           functions: {
             type: 'array',
-            description: 'Throwing Valibot functions to check.',
+            description:
+              'Throwing Valibot functions to check. The parse and parseAsync options also cover the corresponding parser factories.',
             items: { type: 'string', enum: [...GUARDED_FUNCTIONS] },
             uniqueItems: true,
           },
@@ -82,9 +90,7 @@ export const noUnguardedParse = createRule<Options, MessageIds>({
   create(context, [options]) {
     let imports = createEmptyValibotImports();
     const sourceCode = context.sourceCode;
-    const checkedFunctions = new Set<string>(
-      options.functions ?? GUARDED_FUNCTIONS,
-    );
+    const checkedFunctions = new Set(options.functions ?? GUARDED_FUNCTIONS);
     const allowedFunctionNames = new Set(options.allowInFunctions ?? []);
 
     return {
@@ -96,18 +102,13 @@ export const noUnguardedParse = createRule<Options, MessageIds>({
           return;
         }
 
-        const functionName = getGuardedFunctionName(
-          node,
-          imports,
-          checkedFunctions,
-        );
-
-        if (!functionName) {
-          return;
-        }
+        const name = getValibotParseCallName(node, imports, sourceCode);
+        if (!name) return;
+        const guard = GUARDED_CALLS.get(name);
+        if (!guard || !checkedFunctions.has(guard.option)) return;
 
         const promiseChain =
-          functionName === 'parseAsync'
+          guard.option === 'parseAsync'
             ? getPromiseChain(node, sourceCode)
             : null;
         const guardedNode = promiseChain
@@ -139,26 +140,14 @@ export const noUnguardedParse = createRule<Options, MessageIds>({
           node,
           messageId: 'unguardedParserCall',
           data: {
-            functionName,
-            safeFunctionName: SAFE_ALTERNATIVES[functionName],
+            functionName: getParseCallDisplayName(node, name),
+            safeFunctionName: guard.alternative,
           },
         });
       },
     };
   },
 });
-
-function getGuardedFunctionName(
-  call: TSESTree.CallExpression,
-  imports: ValibotImports,
-  checkedFunctions: Set<string>,
-): GuardedFunction | null {
-  const name = getValibotCallName(call, imports);
-
-  return name !== null && checkedFunctions.has(name)
-    ? (name as GuardedFunction)
-    : null;
-}
 
 // A `try` without `catch` still lets the validation error escape.
 function isInsideTryWithCatch(node: TSESTree.Node | null): boolean {
@@ -193,7 +182,10 @@ function isInsideTryWithCatch(node: TSESTree.Node | null): boolean {
 function getPromiseChain(
   call: TSESTree.CallExpression,
   sourceCode: TSESLint.SourceCode,
-): { end: TSESTree.CallExpression; hasRejectionHandler: boolean } {
+): {
+  end: TSESTree.CallExpression | TSESTree.ChainExpression;
+  hasRejectionHandler: boolean;
+} {
   let end = call;
   let hasRejectionHandler = false;
 
@@ -238,7 +230,10 @@ function getPromiseChain(
     end = chainedCall;
   }
 
-  return { end, hasRejectionHandler };
+  return {
+    end: end.parent.type === 'ChainExpression' ? end.parent : end,
+    hasRejectionHandler,
+  };
 }
 
 /**
