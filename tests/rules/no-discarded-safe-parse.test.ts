@@ -8,6 +8,8 @@ const tester = new RuleTester({
 const ns = "import * as v from 'valibot';\n";
 tester.run('no-discarded-safe-parse', noDiscardedSafeParse as never, {
   valid: [
+    `${ns}v.parser(Schema)(input); await v.parserAsync(Schema)(input);`,
+    `${ns}v.parse(Schema, input); v.assert(Schema, input);`,
     `${ns}const result = v.safeParse(Schema, input);`,
     `${ns}function test() { return v.safeParse(Schema, input); }`,
     `${ns}handle(v.safeParse(Schema, input));`,

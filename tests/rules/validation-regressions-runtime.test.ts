@@ -3,6 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { Linter } from 'eslint';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
+import { evaluateRuleCode, ruleConfig } from '../helpers/rule-runtime';
 
 import {
   noAsyncCallbackInSyncValidation,
@@ -39,6 +40,25 @@ function lintAndRun(code: string) {
 }
 
 describe('runtime behavior behind validation rules', () => {
+  it('distinguishes throwing parsers from safe parser results', async () => {
+    const sync =
+      "const v = require('valibot'); const read = v.parser(v.number()); read('bad');";
+    const asyncCode = sync.replace('v.parser(', 'v.parserAsync(');
+    const guards = ruleConfig('no-unguarded-parse');
+    const promises = ruleConfig('no-unawaited-parse-async');
+    expect(linter.verify(sync, guards).map((m) => m.messageId)).toEqual([
+      'unguardedParserCall',
+    ]);
+    expect(() => evaluateRuleCode(sync)).toThrow(v.ValiError);
+    expect(linter.verify(asyncCode, guards).map((m) => m.messageId)).toEqual([
+      'unguardedParserCall',
+    ]);
+    expect(linter.verify(asyncCode, promises).map((m) => m.messageId)).toEqual([
+      'floatingPromise',
+    ]);
+    await expect(evaluateRuleCode(asyncCode)).rejects.toThrow(v.ValiError);
+  });
+
   it('catches a false async predicate accepted by a sync check', async () => {
     const unsafe = lintAndRun(`
       const schema = v.pipe(v.string(), v.check(async () => false));

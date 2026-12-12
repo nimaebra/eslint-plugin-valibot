@@ -17,6 +17,8 @@ const error = (name = 'safeParse') => ({
 
 ruleTester.run('no-unchecked-safe-parse', noUncheckedSafeParse as never, {
   valid: [
+    `${NS}v.parser(Schema)(input).output; (await v.parserAsync(Schema)(input)).output;`,
+    `${NS}v.parse(Schema, input).output; v.assert(Schema, input);`,
     {
       code: `${NS}const result = v.safeParse(v.string(), process.argv[2]);
 if (!result.success) {

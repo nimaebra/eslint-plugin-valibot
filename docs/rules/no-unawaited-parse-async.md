@@ -1,6 +1,6 @@
 # valibot/no-unawaited-parse-async
 
-📝 Disallow using the result of Valibot parseAsync() or safeParseAsync() without awaiting it.
+📝 Disallow using a Valibot async parse result without awaiting it.
 
 💼 This rule is enabled in the following configs: ✅ `recommended`, 🔒 `strict`.
 
@@ -8,15 +8,15 @@
 
 <!-- end auto-generated rule header -->
 
-Disallow using `parseAsync()` or `safeParseAsync()` results without awaiting them.
+Disallow using `parseAsync()` or `safeParseAsync()` results without awaiting them. The rule also checks the functions returned by `parserAsync()` when invoked immediately or through local `const` bindings.
 
 ## Why
 
-Both functions return a promise. Reading a result property from the promise itself always gives `undefined`. For example, `if (v.safeParseAsync(Schema, input).success)` is never true, and `const { output } = v.safeParseAsync(…)` is always `undefined`. A call whose promise is dropped entirely loses both the result and any validation failure.
+Async parse calls return a promise. Reading a result property from the promise itself gives `undefined`. For example, `if (v.safeParseAsync(Schema, input).success)` is never true, and `const { output } = v.safeParseAsync(…)` is always `undefined`. A call whose promise is dropped entirely loses both the result and any validation failure.
 
 The rule reports:
 
-- `parseAsync()` and `safeParseAsync()` calls used as standalone statements
+- async parse calls used as standalone statements
 - property reads such as `.success`, `.output` or `.issues` directly on the call
 - `const` bindings and destructuring of the un-awaited promise that read such properties
 
@@ -58,9 +58,10 @@ async function handle(input) {
 
 ## Autofix
 
-No, but the rule offers an editor suggestion that adds `await` when the call is inside an `async` function or at the top level of a module.
+The rule offers an editor suggestion that adds `await` where the syntax permits it, such as in the body of an `async` function.
 
 ## Further Reading
 
 - [Valibot parseAsync() API](https://valibot.dev/api/parseAsync/)
+- [Valibot parserAsync() API](https://valibot.dev/api/parserAsync/)
 - [Valibot safeParseAsync() API](https://valibot.dev/api/safeParseAsync/)
