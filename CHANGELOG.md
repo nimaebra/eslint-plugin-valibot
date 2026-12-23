@@ -1,5 +1,11 @@
 # eslint-plugin-valibot
 
+## 1.7.2
+
+### Patch Changes
+
+- 80b7ca8: Update the TypeScript ESLint utilities to 8.77.0 and refresh development dependencies to fix a high-severity advisory in Commitlint's transitive es-toolkit dependency (GHSA-mc5p-3gj7-h877).
+
 ## 1.7.1
 
 ### Patch Changes
