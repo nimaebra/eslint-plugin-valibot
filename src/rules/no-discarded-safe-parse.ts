@@ -4,15 +4,17 @@ import {
   createEmptyValibotImports,
   hasValibotImports,
 } from '../utils/collect-valibot-imports';
-import { getValibotCallName } from '../utils/is-valibot-call';
+import {
+  getParseCallDisplayName,
+  getValibotParseCallName,
+} from '../utils/valibot-parse-call';
 
 export const noDiscardedSafeParse = createRule<[], 'discardedResult'>({
   name: 'no-discarded-safe-parse',
   meta: {
     type: 'problem',
     docs: {
-      description:
-        'Disallow discarding the result of safeParse() or awaited safeParseAsync().',
+      description: 'Disallow discarding results from Valibot safe parsing.',
     },
     schema: [],
     messages: {
@@ -23,25 +25,26 @@ export const noDiscardedSafeParse = createRule<[], 'discardedResult'>({
   defaultOptions: [],
   create(context) {
     let imports = createEmptyValibotImports();
+    const sourceCode = context.sourceCode;
     return {
       Program(node) {
-        imports = collectValibotImports(node, context.sourceCode);
+        imports = collectValibotImports(node, sourceCode);
       },
       CallExpression(node) {
         if (!hasValibotImports(imports)) return;
-        const name = getValibotCallName(node, imports);
-        if (name !== 'safeParse' && name !== 'safeParseAsync') return;
+        const name = getValibotParseCallName(node, imports, sourceCode);
+        if (!name?.startsWith('safe')) return;
         const call =
           node.parent.type === 'ChainExpression' ? node.parent : node;
         const result =
           call.parent.type === 'AwaitExpression' ? call.parent : call;
         // Floating async calls belong to no-unawaited-parse-async.
-        if (name === 'safeParseAsync' && result === call) return;
+        if (name.endsWith('Async') && result === call) return;
         if (result.parent.type === 'ExpressionStatement') {
           context.report({
             node: result,
             messageId: 'discardedResult',
-            data: { name },
+            data: { name: getParseCallDisplayName(node, name) },
           });
         }
       },

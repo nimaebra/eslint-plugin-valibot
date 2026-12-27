@@ -1,10 +1,12 @@
 # valibot/no-discarded-safe-parse
 
-📝 Disallow discarding the result of safeParse() or awaited safeParseAsync().
+📝 Disallow discarding results from Valibot safe parsing.
 
 <!-- end auto-generated rule header -->
 
 Require handling the result of `safeParse()` and awaited `safeParseAsync()`. These APIs return success and issues instead of throwing when validation fails.
+
+The rule also checks immediate calls to functions returned by `safeParser()` and `safeParserAsync()` and calls through local `const` bindings.
 
 This rule is opt-in and is also enabled by `all`. It is not included in `recommended`, `strict`, or `stylistic`.
 
@@ -43,3 +45,4 @@ No. Choose how your application should handle validation failures; switching to 
 ## Further Reading
 
 - [Valibot safeParse() API](https://valibot.dev/api/safeParse/)
+- [Valibot safeParser() API](https://valibot.dev/api/safeParser/)

@@ -8,27 +8,20 @@ import {
 } from '../utils/collect-valibot-imports';
 import { canUnwrapSchema } from '../utils/can-unwrap-schema';
 import { getValibotCallVariant } from '../utils/is-valibot-call';
+import { SCALAR_SCHEMA_NAMES } from '../utils/scalar-schema-names';
 
 // Unwrapping an optional, exactOptional or nullish schema can turn a required
 // object key into an optional one. Only unwrap known non-optional constructors.
 const SAFE_MEMBERS = new Set([
+  ...SCALAR_SCHEMA_NAMES,
   'array',
-  'bigint',
-  'boolean',
   'date',
   'literal',
   'looseObject',
-  'nan',
-  'null',
-  'number',
   'object',
   'picklist',
   'strictObject',
-  'string',
-  'symbol',
   'tuple',
-  'undefined',
-  'void',
 ]);
 
 type Options = [];

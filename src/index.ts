@@ -1,5 +1,9 @@
 export { configs, flatConfigs } from './plugin';
 export {
+  noDuplicateSchemaOptions,
+  noEmptyCustomSchema,
+  noStatefulRegex,
+  preferStrictTupleOverArrayLength,
   noAsyncCallbackInSyncValidation,
   noObjectReshapeAfterPipe,
   noTruthyStringCoercion,

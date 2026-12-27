@@ -10,10 +10,11 @@ import {
   createEmptyValibotImports,
   hasValibotImports,
 } from '../utils/collect-valibot-imports';
-import { getValibotCallName } from '../utils/is-valibot-call';
 import { getReferencedVariable } from '../utils/referenced-variable';
-
-const SAFE_PARSE_NAMES = new Set(['safeParse', 'safeParseAsync']);
+import {
+  getParseCallDisplayName,
+  getValibotParseCallName,
+} from '../utils/valibot-parse-call';
 
 type Options = [];
 type MessageIds = 'uncheckedOutput';
@@ -42,7 +43,7 @@ export const noUncheckedSafeParse = createRule<Options, MessageIds>({
     type: 'problem',
     docs: {
       description:
-        'Require checking the success of a Valibot safeParse() result before reading its output.',
+        'Require checking success before reading the output of a Valibot safe parse.',
     },
     schema: [],
     messages: {
@@ -88,8 +89,8 @@ export const noUncheckedSafeParse = createRule<Options, MessageIds>({
       'VariableDeclarator:exit': recordFlowPoint,
       CallExpression(node) {
         if (!hasValibotImports(imports)) return;
-        const name = getValibotCallName(node, imports);
-        if (name && SAFE_PARSE_NAMES.has(name)) calls.push({ node, name });
+        const name = getValibotParseCallName(node, imports, sourceCode);
+        if (name?.startsWith('safe')) calls.push({ node, name });
       },
     };
 
@@ -106,16 +107,16 @@ export const noUncheckedSafeParse = createRule<Options, MessageIds>({
     }
 
     function checkCall(node: TSESTree.CallExpression, name: string): void {
-      // Un-awaited safeParseAsync() results are a promise; that mistake is
-      // reported by no-unawaited-parse-async instead.
-      const value = node.parent.type === 'AwaitExpression' ? node.parent : node;
-      if (name === 'safeParseAsync' && value === node) return;
+      // The promise rule owns async calls whose result has not been awaited.
+      const call = node.parent.type === 'ChainExpression' ? node.parent : node;
+      const value = call.parent.type === 'AwaitExpression' ? call.parent : call;
+      if (name.endsWith('Async') && value === call) return;
 
       const report = (reportNode: TSESTree.Node) =>
         context.report({
           node: reportNode,
           messageId: 'uncheckedOutput',
-          data: { name },
+          data: { name: getParseCallDisplayName(node, name) },
         });
 
       const parent = value.parent;

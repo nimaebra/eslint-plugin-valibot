@@ -2,6 +2,8 @@ import { RuleTester } from 'eslint';
 
 import { noConflictingPipeActions } from '../../src/rules';
 
+const ns = "import * as v from 'valibot';\n";
+
 const ruleTester = new RuleTester({
   languageOptions: {
     ecmaVersion: 2022,
@@ -14,6 +16,17 @@ ruleTester.run(
   noConflictingPipeActions as never,
   {
     valid: [
+      `${ns}v.pipe(v.number(), v.minValue(2), v.value(2), v.maxValue(2));`,
+      `${ns}v.pipe(v.number(), v.gtValue(1), v.ltValue(2));`,
+      `${ns}v.pipe(v.number(), v.gtValue(limit), v.ltValue(2));`,
+      `${ns}v.pipe(v.number(), v.minValue(2), v.ltValue(1e999));`,
+      `${ns}v.pipe(v.number(), v.gtValue(2), v.transform((n) => n - 2), v.ltValue(2));`,
+      `${ns}v.pipe(v.number(), v.gtValue(2), v.check(() => true), v.ltValue(2));`,
+      `${ns}v.pipe(v.number(), v.gtValue(2), ...actions, v.ltValue(2));`,
+      `${ns}v.pipe(v.number(), v.gtValue(2), action, v.ltValue(2));`,
+      `${ns}v.pipe(v.number(), v.transform(toDate), v.gtValue(2), v.ltValue(2));`,
+      `${ns}v.pipe(v.string(), v.value(2), v.minValue(3));`,
+      "import { pipe, number, gtValue, ltValue } from 'valibot'; function f(number) { return pipe(number(), gtValue(2), ltValue(2)); }",
       "import * as v from 'valibot'; v.pipe(v.string(), v.minLength(2), v.length(2), v.maxLength(2));",
       "import * as v from 'valibot'; v.pipe(v.set(v.number()), v.minSize(8), v.maxLength(3));",
       "import * as v from 'valibot'; v.pipe(v.set(v.number()), v.minSize(8), v.check(() => true), v.maxSize(3));",
@@ -49,9 +62,53 @@ ruleTester.run(
     ],
     invalid: [
       ...['trimmed', 'nonTrimmed'].map((name) => ({
-        code: `import * as v from 'valibot'; v.pipe(v.string(), v.minLength(4), v.${name}(), v.maxLength(2));`,
+        code: `${ns}v.pipe(v.string(), v.minLength(4), v.${name}(), v.maxLength(2));`,
         errors: [{ messageId: 'conflictingPipeActions' }],
       })),
+      {
+        code: `${ns}v.pipe(v.number(), v.minValue(2), v.ltValue(2));`,
+        errors: [
+          {
+            messageId: 'conflictingPipeActions',
+            data: {
+              firstAction: 'minValue',
+              firstValue: '2',
+              secondAction: 'ltValue',
+              secondValue: '2',
+            },
+          },
+        ],
+      },
+      {
+        code: `${ns}v.pipe(v.number(), v.minValue(2), v.gtValue(2), v.maxValue(2));`,
+        errors: [
+          {
+            messageId: 'conflictingPipeActions',
+            data: {
+              firstAction: 'gtValue',
+              firstValue: '2',
+              secondAction: 'maxValue',
+              secondValue: '2',
+            },
+          },
+        ],
+      },
+      {
+        code: `${ns}v.pipe(v.number(), v.gtValue(2), v.minValue(2), v.maxValue(2));`,
+        errors: [{ messageId: 'conflictingPipeActions' }],
+      },
+      {
+        code: `${ns}v.pipeAsync(v.number(), v.maxValue(2), v.ltValue(2), v.value(2));`,
+        errors: [{ messageId: 'conflictingPipeActions' }],
+      },
+      {
+        code: `${ns}v.pipe(v.number(), v.value(-2), v.value(-1));`,
+        errors: [{ messageId: 'conflictingPipeActions' }],
+      },
+      {
+        code: "import { number, pipe, gtValue as gt, integer, ltValue as lt } from 'jsr:@valibot/valibot@1'; pipe(number(), gt(2), integer(), lt(2));",
+        errors: [{ messageId: 'conflictingPipeActions' }],
+      },
       {
         code: "import * as v from 'valibot'; v.pipe(v.string(), v.length(2), v.length(3));",
         errors: [

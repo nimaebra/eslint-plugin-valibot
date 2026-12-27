@@ -42,6 +42,8 @@ const LengthSchema = v.pipe(v.string(), v.minLength(2), v.maxLength(10));
 
 Each comparison uses finite numeric literals in the same group. An exact constraint supplies both a lower and an upper bound.
 
+For a pipe starting with `number()`, the rule also recognizes `value()` as an exact bound and `gtValue()` and `ltValue()` as exclusive bounds before the first analysis boundary. For example, `minValue(2)` and `ltValue(2)` exclude every value.
+
 ## Async APIs
 
 The same conflict checks apply to `pipeAsync()`. These length limits cannot both pass:

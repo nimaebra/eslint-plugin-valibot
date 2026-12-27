@@ -10,6 +10,12 @@ tester.run('no-discarded-safe-parse', noDiscardedSafeParse as never, {
   valid: [
     `${ns}v.parser(Schema)(input); await v.parserAsync(Schema)(input);`,
     `${ns}v.parse(Schema, input); v.assert(Schema, input);`,
+    `${ns}v.safeParser(Schema);`,
+    `${ns}const read = v.safeParser(Schema); read(input).success;`,
+    `${ns}const read = v.safeParserAsync(Schema); read(input).then(handle);`,
+    `${ns}const read = v.safeParserAsync(Schema); read(input);`,
+    `${ns}const read = v.safeParser(Schema); function f(read) { read(input); }`,
+    `${ns}v.parseAsync(Schema, input);`,
     `${ns}const result = v.safeParse(Schema, input);`,
     `${ns}function test() { return v.safeParse(Schema, input); }`,
     `${ns}handle(v.safeParse(Schema, input));`,
@@ -23,6 +29,17 @@ tester.run('no-discarded-safe-parse', noDiscardedSafeParse as never, {
     "import { safeParse } from 'other-library'; safeParse(Schema, input);",
   ],
   invalid: [
+    {
+      code: `${ns}v.safeParser(Schema)(input);`,
+      errors: [
+        { messageId: 'discardedResult', data: { name: 'safeParser(…)' } },
+      ],
+    },
+    {
+      code: "const { safeParserAsync: factory } = require('valibot'); const read = factory(Schema); const alias = read; async function handle(input) { await alias(input); }",
+      languageOptions: { sourceType: 'commonjs' },
+      errors: [{ messageId: 'discardedResult', data: { name: 'alias' } }],
+    },
     {
       code: `${ns}v.safeParse(Schema, input);`,
       errors: [{ messageId: 'discardedResult', data: { name: 'safeParse' } }],
@@ -54,10 +71,13 @@ tester.run('no-discarded-safe-parse', noDiscardedSafeParse as never, {
   ],
 });
 
-it('reports a floating async call only through the existing promise rule', () => {
-  const messages = new Linter().verify(
-    `${ns}v.safeParseAsync(Schema, input);`,
-    [
+it.each([
+  'v.safeParseAsync(Schema, input);',
+  'const read = v.safeParserAsync(Schema); read(input);',
+])(
+  'reports a floating async call only through the promise rule in %s',
+  (code) => {
+    const messages = new Linter().verify(`${ns}${code}`, [
       {
         plugins: {
           valibot: {
@@ -72,9 +92,9 @@ it('reports a floating async call only through the existing promise rule', () =>
           'valibot/no-unawaited-parse-async': 'error',
         },
       },
-    ],
-  );
-  expect(messages.map(({ messageId }) => messageId)).toEqual([
-    'floatingPromise',
-  ]);
-});
+    ]);
+    expect(messages.map(({ messageId }) => messageId)).toEqual([
+      'floatingPromise',
+    ]);
+  },
+);

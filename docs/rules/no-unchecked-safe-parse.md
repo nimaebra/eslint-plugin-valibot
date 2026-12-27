@@ -1,12 +1,14 @@
 # valibot/no-unchecked-safe-parse
 
-📝 Require checking the success of a Valibot safeParse() result before reading its output.
+📝 Require checking success before reading the output of a Valibot safe parse.
 
 💼 This rule is enabled in the following configs: ✅ `recommended`, 🔒 `strict`.
 
 <!-- end auto-generated rule header -->
 
 Require checking `success` before reading `output` from a `safeParse()` or awaited `safeParseAsync()` result.
+
+The same checks apply when you immediately invoke a function returned by `safeParser()` or `safeParserAsync()`, or call it through a local `const` binding.
 
 ## Why
 
@@ -61,4 +63,5 @@ No. Handling the failure case depends on the surrounding code.
 ## Further Reading
 
 - [Valibot safeParse() API](https://valibot.dev/api/safeParse/)
+- [Valibot safeParser() API](https://valibot.dev/api/safeParser/)
 - [Valibot parse data guide](https://valibot.dev/guides/parse-data/)

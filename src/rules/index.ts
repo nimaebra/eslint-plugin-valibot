@@ -5,8 +5,12 @@ import { noAsyncCallbackInSyncValidation } from './no-async-callback-in-sync-val
 import { noObjectReshapeAfterPipe } from './no-object-reshape-after-pipe';
 import { noTruthyStringCoercion } from './no-truthy-string-coercion';
 import { preferExactPipeConstraint } from './prefer-exact-pipe-constraint';
+import { preferStrictTupleOverArrayLength } from './prefer-strict-tuple-over-array-length';
 import { consistentSchemaConvention } from './consistent-schema-convention';
 import { noDuplicatePipeActions } from './no-duplicate-pipe-actions';
+import { noDuplicateSchemaOptions } from './no-duplicate-schema-options';
+import { noEmptyCustomSchema } from './no-empty-custom-schema';
+import { noStatefulRegex } from './no-stateful-regex';
 import { noRecreatedSchemas } from './no-recreated-schemas';
 import { noSchemaAsType } from './no-schema-as-type';
 import { noThrowInCheck } from './no-throw-in-check';
@@ -42,6 +46,10 @@ import {
 } from './registry';
 
 export {
+  noDuplicateSchemaOptions,
+  noEmptyCustomSchema,
+  noStatefulRegex,
+  preferStrictTupleOverArrayLength,
   noAsyncCallbackInSyncValidation,
   noObjectReshapeAfterPipe,
   noTruthyStringCoercion,

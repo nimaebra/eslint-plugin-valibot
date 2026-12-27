@@ -7,7 +7,12 @@ import { evaluateRuleCode, ruleConfig } from '../helpers/rule-runtime';
 
 import {
   noAsyncCallbackInSyncValidation,
+  noConflictingPipeActions,
+  noDuplicateSchemaOptions,
+  noEmptyCustomSchema,
   noObjectReshapeAfterPipe,
+  noStatefulRegex,
+  noUncheckedSafeParse,
 } from '../../src/rules';
 
 const linter = new Linter();
@@ -18,13 +23,23 @@ const config: Linter.Config[] = [
         rules: {
           'no-async-callback-in-sync-validation':
             noAsyncCallbackInSyncValidation as never,
+          'no-conflicting-pipe-actions': noConflictingPipeActions as never,
+          'no-duplicate-schema-options': noDuplicateSchemaOptions as never,
+          'no-empty-custom-schema': noEmptyCustomSchema as never,
           'no-object-reshape-after-pipe': noObjectReshapeAfterPipe as never,
+          'no-stateful-regex': noStatefulRegex as never,
+          'no-unchecked-safe-parse': noUncheckedSafeParse as never,
         },
       },
     },
     rules: {
       'valibot/no-async-callback-in-sync-validation': 'error',
+      'valibot/no-conflicting-pipe-actions': 'error',
+      'valibot/no-duplicate-schema-options': 'error',
+      'valibot/no-empty-custom-schema': 'error',
       'valibot/no-object-reshape-after-pipe': 'error',
+      'valibot/no-stateful-regex': 'error',
+      'valibot/no-unchecked-safe-parse': 'error',
     },
   },
 ];
@@ -90,5 +105,79 @@ describe('runtime behavior behind validation rules', () => {
       v.safeParse(schema, { name: 'Ada' }).success;
     `);
     expect(corrected).toEqual({ reports: [], result: true });
+  });
+
+  it('reports duplicate union options that affect failure details', () => {
+    const duplicate = lintAndRun(`
+      const schema = v.union([v.literal('draft'), v.literal('published'), v.literal('draft')]);
+      v.safeParse(schema, 'other').issues[0].issues.length;
+    `);
+    const unique = lintAndRun(`
+      const schema = v.union([v.literal('draft'), v.literal('published')]);
+      v.safeParse(schema, 'other').issues[0].issues.length;
+    `);
+    expect(duplicate).toEqual({ reports: ['duplicateOption'], result: 3 });
+    expect(unique).toEqual({ reports: [], result: 2 });
+  });
+
+  it('catches custom schemas with a missing predicate', async () => {
+    expect(() => lintAndRun("v.safeParse(v.custom(), 'input');")).toThrow(
+      TypeError,
+    );
+
+    const result = lintAndRun("v.safeParseAsync(v.customAsync(), 'input');");
+    expect(result.reports).toEqual(['missingPredicate']);
+    await expect(result.result).rejects.toThrow(TypeError);
+  });
+
+  it.each(['g', 'y'])(
+    'catches regex validation whose state changes with the %s flag',
+    (flag) => {
+      const source = (flags: string) => `
+      const schema = v.pipe(v.string(), v.regex(/a/${flags}));
+      [v.safeParse(schema, 'a').success, v.safeParse(schema, 'a').success];
+    `;
+      expect(lintAndRun(source(flag))).toEqual({
+        reports: ['statefulRegex'],
+        result: [true, false],
+      });
+      expect(lintAndRun(source(''))).toEqual({
+        reports: [],
+        result: [true, true],
+      });
+    },
+  );
+
+  it('requires handling failed validation from a function created by safeParser()', () => {
+    const unsafe = lintAndRun(`
+      const read = v.safeParser(v.number());
+      read('unvalidated').output;
+    `);
+    const guarded = lintAndRun(`
+      const read = v.safeParser(v.number());
+      const result = read('unvalidated');
+      result.success ? result.output : 'invalid';
+    `);
+    expect(unsafe).toEqual({
+      reports: ['uncheckedOutput'],
+      result: 'unvalidated',
+    });
+    expect(guarded).toEqual({ reports: [], result: 'invalid' });
+  });
+
+  it('compares exclusive bounds within a pipe segment', () => {
+    const empty = lintAndRun(`
+      const schema = v.pipe(v.number(), v.minValue(2), v.ltValue(2));
+      v.safeParse(schema, 2).success;
+    `);
+    const transformed = lintAndRun(`
+      const schema = v.pipe(v.number(), v.minValue(2), v.transform((value) => value - 1), v.ltValue(2));
+      v.safeParse(schema, 2).success;
+    `);
+    expect(empty).toEqual({
+      reports: ['conflictingPipeActions'],
+      result: false,
+    });
+    expect(transformed).toEqual({ reports: [], result: true });
   });
 });

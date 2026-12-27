@@ -75,6 +75,10 @@ describe('plugin config exports', () => {
   });
 
   it.each([
+    'no-duplicate-schema-options',
+    'no-empty-custom-schema',
+    'no-stateful-regex',
+    'prefer-strict-tuple-over-array-length',
     'no-async-callback-in-sync-validation',
     'no-object-reshape-after-pipe',
     'no-truthy-string-coercion',

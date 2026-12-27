@@ -41,8 +41,24 @@ import { noAsyncCallbackInSyncValidation } from './no-async-callback-in-sync-val
 import { noObjectReshapeAfterPipe } from './no-object-reshape-after-pipe';
 import { noTruthyStringCoercion } from './no-truthy-string-coercion';
 import { preferExactPipeConstraint } from './prefer-exact-pipe-constraint';
+import { noDuplicateSchemaOptions } from './no-duplicate-schema-options';
+import { noEmptyCustomSchema } from './no-empty-custom-schema';
+import { noStatefulRegex } from './no-stateful-regex';
+import { preferStrictTupleOverArrayLength } from './prefer-strict-tuple-over-array-length';
 
 export const ruleRegistry: RuleRegistryEntry[] = [
+  {
+    name: 'no-duplicate-schema-options',
+    rule: noDuplicateSchemaOptions,
+    configs: {},
+  },
+  { name: 'no-empty-custom-schema', rule: noEmptyCustomSchema, configs: {} },
+  { name: 'no-stateful-regex', rule: noStatefulRegex, configs: {} },
+  {
+    name: 'prefer-strict-tuple-over-array-length',
+    rule: preferStrictTupleOverArrayLength,
+    configs: {},
+  },
   {
     name: 'no-async-callback-in-sync-validation',
     rule: noAsyncCallbackInSyncValidation,
