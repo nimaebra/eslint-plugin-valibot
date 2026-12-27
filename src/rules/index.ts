@@ -10,7 +10,11 @@ import { consistentSchemaConvention } from './consistent-schema-convention';
 import { noDuplicatePipeActions } from './no-duplicate-pipe-actions';
 import { noDuplicateSchemaOptions } from './no-duplicate-schema-options';
 import { noEmptyCustomSchema } from './no-empty-custom-schema';
+import { noInvalidVariantOption } from './no-invalid-variant-option';
+import { noRawCheckWithoutAddIssue } from './no-raw-check-without-add-issue';
 import { noStatefulRegex } from './no-stateful-regex';
+import { noUncalledValibotApi } from './no-uncalled-valibot-api';
+import { noUnreachableUnionMember } from './no-unreachable-union-member';
 import { noRecreatedSchemas } from './no-recreated-schemas';
 import { noSchemaAsType } from './no-schema-as-type';
 import { noThrowInCheck } from './no-throw-in-check';
@@ -48,7 +52,11 @@ import {
 export {
   noDuplicateSchemaOptions,
   noEmptyCustomSchema,
+  noInvalidVariantOption,
+  noRawCheckWithoutAddIssue,
   noStatefulRegex,
+  noUncalledValibotApi,
+  noUnreachableUnionMember,
   preferStrictTupleOverArrayLength,
   noAsyncCallbackInSyncValidation,
   noObjectReshapeAfterPipe,

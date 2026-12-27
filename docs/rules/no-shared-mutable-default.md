@@ -32,7 +32,12 @@ const CreatedAtSchema = v.optional(v.date(), () => new Date());
 
 ## Scope
 
-Checks direct array/object literals and built-in `new Date()` defaults in `optional`, `nullable`, `nullish`, `undefinedable`, and `exactOptional`, including async variants. It reports only when the directly wrapped schema is `any`, `unknown`, or `date` and can retain the value's identity. Array and object schemas normally create a new output container and are left alone. Schema identifiers, pipes, default identifiers, custom constructors, factories, and primitive defaults are not analyzed.
+Checks direct array/object literals and built-in `new Date()`, `new Map()`, and `new Set()` defaults in:
+
+- `fallback` and `fallbackAsync` for any wrapped schema, since Valibot returns the fallback value directly by reference without running it through the wrapped schema.
+- `optional`, `nullable`, `nullish`, `undefinedable`, and `exactOptional` (including async variants) when the directly wrapped schema is `any`, `unknown`, or `date` (for `date`, only `new Date()` is reported).
+
+Array and object schemas normally create a new output container for `optional`-family wrappers and are left alone. Schema identifiers, pipes, default identifiers, custom constructors, factories, and primitive defaults are not analyzed.
 
 ## Suggestions
 

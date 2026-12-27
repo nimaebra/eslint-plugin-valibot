@@ -2,7 +2,11 @@ export { configs, flatConfigs } from './plugin';
 export {
   noDuplicateSchemaOptions,
   noEmptyCustomSchema,
+  noInvalidVariantOption,
+  noRawCheckWithoutAddIssue,
   noStatefulRegex,
+  noUncalledValibotApi,
+  noUnreachableUnionMember,
   preferStrictTupleOverArrayLength,
   noAsyncCallbackInSyncValidation,
   noObjectReshapeAfterPipe,

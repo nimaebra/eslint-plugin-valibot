@@ -10,6 +10,7 @@ import {
   hasValibotImports,
 } from '../utils/collect-valibot-imports';
 import { getValibotCallVariant } from '../utils/is-valibot-call';
+import { unwrapTypeExpression } from '../utils/unwrap-type-expression';
 
 const DEFAULT_WRAPPERS = new Set([
   'optional',
@@ -18,7 +19,9 @@ const DEFAULT_WRAPPERS = new Set([
   'undefinedable',
   'exactOptional',
 ]);
+const FALLBACK_WRAPPERS = new Set(['fallback']);
 const IDENTITY_SCHEMAS = new Set(['any', 'unknown', 'date']);
+const MUTABLE_BUILT_IN_CONSTRUCTORS = new Set(['Date', 'Map', 'Set']);
 
 export const noSharedMutableDefault = createRule<
   [],
@@ -42,41 +45,56 @@ export const noSharedMutableDefault = createRule<
   defaultOptions: [],
   create(context) {
     let imports = createEmptyValibotImports();
+    const sourceCode = context.sourceCode;
     return {
       Program(node) {
-        imports = collectValibotImports(node, context.sourceCode);
+        imports = collectValibotImports(node, sourceCode);
       },
       CallExpression(node) {
         if (!hasValibotImports(imports)) return;
         const wrapper = getValibotCallVariant(node, imports);
-        if (!wrapper || !DEFAULT_WRAPPERS.has(wrapper.name)) return;
-        const [schema, value] = node.arguments;
-        if (schema?.type !== 'CallExpression' || !value) return;
-        const wrapped = getValibotCallVariant(schema, imports);
-        if (!wrapped || !IDENTITY_SCHEMAS.has(wrapped.name)) return;
-        const isDate =
-          value.type === 'NewExpression' &&
-          value.callee.type === 'Identifier' &&
-          value.callee.name === 'Date' &&
-          !ASTUtils.findVariable(context.sourceCode.getScope(value), 'Date')
-            ?.defs.length;
+        if (!wrapper) return;
+
+        const isFallback = FALLBACK_WRAPPERS.has(wrapper.name);
+        if (!isFallback && !DEFAULT_WRAPPERS.has(wrapper.name)) return;
+
+        const [rawSchema, rawValue] = node.arguments;
+        if (!rawSchema || !rawValue || rawValue.type === 'SpreadElement')
+          return;
+
+        const value = unwrapTypeExpression(rawValue);
+        if (!value) return;
+
         const isContainer =
           value.type === 'ObjectExpression' || value.type === 'ArrayExpression';
-        if ((!isDate && !isContainer) || (wrapped.name === 'date' && !isDate))
-          return;
+        const isDate = isUnshadowedBuiltInNew(value, sourceCode, 'Date');
+        const isMutableCollection =
+          isUnshadowedBuiltInNew(value, sourceCode, 'Map') ||
+          isUnshadowedBuiltInNew(value, sourceCode, 'Set');
+
+        if (!isContainer && !isDate && !isMutableCollection) return;
+
+        if (!isFallback) {
+          const schema = unwrapTypeExpression(rawSchema);
+          if (schema?.type !== 'CallExpression') return;
+          const wrapped = getValibotCallVariant(schema, imports);
+          if (!wrapped || !IDENTITY_SCHEMAS.has(wrapped.name)) return;
+          if (wrapped.name === 'date' && !isDate) return;
+        }
+
         context.report({
-          node: value,
+          node: rawValue,
           messageId: 'sharedDefault',
           data: { name: `${wrapper.name}${wrapper.isAsync ? 'Async' : ''}` },
-          suggest: containsAwaitOrYield(value, context.sourceCode.visitorKeys)
+          suggest: containsAwaitOrYield(rawValue, sourceCode.visitorKeys)
             ? []
             : [
                 {
                   messageId: 'useFactory',
                   fix: (fixer) =>
                     fixer.replaceText(
-                      value,
-                      `() => (${context.sourceCode.getText(value)})`,
+                      rawValue,
+                      `() => (${sourceCode.getText(rawValue)})`,
                     ),
                 },
               ],
@@ -85,6 +103,21 @@ export const noSharedMutableDefault = createRule<
     };
   },
 });
+
+function isUnshadowedBuiltInNew(
+  node: TSESTree.Node,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+  constructorName: string,
+): boolean {
+  return (
+    MUTABLE_BUILT_IN_CONSTRUCTORS.has(constructorName) &&
+    node.type === 'NewExpression' &&
+    node.callee.type === 'Identifier' &&
+    node.callee.name === constructorName &&
+    !ASTUtils.findVariable(sourceCode.getScope(node), constructorName)?.defs
+      .length
+  );
+}
 
 function containsAwaitOrYield(
   node: TSESTree.Node | null | undefined,

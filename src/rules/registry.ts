@@ -43,7 +43,11 @@ import { noTruthyStringCoercion } from './no-truthy-string-coercion';
 import { preferExactPipeConstraint } from './prefer-exact-pipe-constraint';
 import { noDuplicateSchemaOptions } from './no-duplicate-schema-options';
 import { noEmptyCustomSchema } from './no-empty-custom-schema';
+import { noInvalidVariantOption } from './no-invalid-variant-option';
+import { noRawCheckWithoutAddIssue } from './no-raw-check-without-add-issue';
 import { noStatefulRegex } from './no-stateful-regex';
+import { noUncalledValibotApi } from './no-uncalled-valibot-api';
+import { noUnreachableUnionMember } from './no-unreachable-union-member';
 import { preferStrictTupleOverArrayLength } from './prefer-strict-tuple-over-array-length';
 
 export const ruleRegistry: RuleRegistryEntry[] = [
@@ -53,7 +57,27 @@ export const ruleRegistry: RuleRegistryEntry[] = [
     configs: {},
   },
   { name: 'no-empty-custom-schema', rule: noEmptyCustomSchema, configs: {} },
+  {
+    name: 'no-invalid-variant-option',
+    rule: noInvalidVariantOption,
+    configs: {},
+  },
+  {
+    name: 'no-raw-check-without-add-issue',
+    rule: noRawCheckWithoutAddIssue,
+    configs: {},
+  },
   { name: 'no-stateful-regex', rule: noStatefulRegex, configs: {} },
+  {
+    name: 'no-uncalled-valibot-api',
+    rule: noUncalledValibotApi,
+    configs: {},
+  },
+  {
+    name: 'no-unreachable-union-member',
+    rule: noUnreachableUnionMember,
+    configs: {},
+  },
   {
     name: 'prefer-strict-tuple-over-array-length',
     rule: preferStrictTupleOverArrayLength,

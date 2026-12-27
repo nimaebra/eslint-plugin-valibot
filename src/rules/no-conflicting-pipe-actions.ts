@@ -10,14 +10,25 @@ import {
   getPipeActionDescriptors,
   VALUE_PRESERVING_ACTION_NAMES,
 } from '../utils/pipe-analysis';
-import { isValibotCall, isValibotCallOrAsync } from '../utils/is-valibot-call';
+import {
+  getValibotCallVariant,
+  isValibotCall,
+  isValibotCallOrAsync,
+} from '../utils/is-valibot-call';
 import { getNumericLiteral } from '../utils/numeric-literal';
 import { unwrapTypeExpression } from '../utils/unwrap-type-expression';
 
 type Options = [];
-type MessageIds = 'conflictingPipeActions';
+type MessageIds = 'conflictingPipeActions' | 'conflictingPipeActionPair';
 
-type Domain = 'length' | 'size' | 'value';
+type Domain =
+  | 'length'
+  | 'size'
+  | 'value'
+  | 'entries'
+  | 'bytes'
+  | 'graphemes'
+  | 'codePoints';
 type Bound = 'min' | 'max' | 'exact';
 type Constraint = [domain: Domain, bound: Bound, exclusive?: boolean];
 
@@ -30,6 +41,18 @@ const constraints = new Map<string, Constraint>([
   ['size', ['size', 'exact']],
   ['minValue', ['value', 'min']],
   ['maxValue', ['value', 'max']],
+  ['minEntries', ['entries', 'min']],
+  ['maxEntries', ['entries', 'max']],
+  ['entries', ['entries', 'exact']],
+  ['minBytes', ['bytes', 'min']],
+  ['maxBytes', ['bytes', 'max']],
+  ['bytes', ['bytes', 'exact']],
+  ['minGraphemes', ['graphemes', 'min']],
+  ['maxGraphemes', ['graphemes', 'max']],
+  ['graphemes', ['graphemes', 'exact']],
+  ['minCodePoints', ['codePoints', 'min']],
+  ['maxCodePoints', ['codePoints', 'max']],
+  ['codePoints', ['codePoints', 'exact']],
 ]);
 
 const numericConstraints = new Map<string, Constraint>([
@@ -45,11 +68,37 @@ const valuePreservingNumericActions = new Set([
   'safeInteger',
 ]);
 
+// Local to this rule so shared VALUE_PRESERVING_ACTION_NAMES stays safe for
+// no-length-check-before-trim reorder suggestions.
+const extraValuePreservingActions = new Set([
+  'empty',
+  'nonEmpty',
+  'notBytes',
+  'notCodePoints',
+  'notEntries',
+  'notGraphemes',
+  'notLength',
+  'notSize',
+  'notWords',
+  'trimmed',
+  'nonTrimmed',
+]);
+
+const LENGTH_BEARING_SCHEMAS = new Set([
+  'string',
+  'array',
+  'tuple',
+  'strictTuple',
+  'looseTuple',
+  'tupleWithRest',
+]);
+
 interface ConstraintAction {
   limit: number;
   exclusive: boolean;
   name: string;
   node: TSESTree.CallExpression;
+  zeroArg?: boolean;
 }
 
 interface Bounds {
@@ -70,6 +119,8 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
     messages: {
       conflictingPipeActions:
         '{{firstAction}}({{firstValue}}) conflicts with {{secondAction}}({{secondValue}}) in the same pipe().',
+      conflictingPipeActionPair:
+        '{{firstAction}} conflicts with {{secondAction}} in the same pipe().',
     },
   },
   defaultOptions: [],
@@ -94,43 +145,107 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
           head?.type === 'CallExpression' &&
           !head.optional &&
           isValibotCall(head, imports, 'number');
+        const headVariant =
+          head?.type === 'CallExpression' && !head.optional
+            ? getValibotCallVariant(head, imports)
+            : null;
+        let knownLengthBearing =
+          headVariant !== null && LENGTH_BEARING_SCHEMAS.has(headVariant.name);
+
         const actions = getPipeActionDescriptors(node, imports, sourceCode);
         const byIndex = new Map(
           actions.map((action) => [action.actionIndex, action]),
         );
         const boundsByDomain = new Map<Domain, Bounds>();
+        let seenTrimmed: TSESTree.CallExpression | undefined;
+        let seenNonTrimmed: TSESTree.CallExpression | undefined;
+        let trimConflictReported = false;
+
         for (let index = 1; index < node.arguments.length; index++) {
           const action = byIndex.get(index);
+          const isLengthZeroArg =
+            knownLengthBearing &&
+            action !== undefined &&
+            (action.name === 'empty' || action.name === 'nonEmpty');
           const constraint =
             action &&
             (constraints.get(action.name) ??
               (knownNumber ? numericConstraints.get(action.name) : undefined));
+
           if (
             !action ||
             action.node.optional ||
             (!constraint &&
+              !isLengthZeroArg &&
               !VALUE_PRESERVING_ACTION_NAMES.has(action.name) &&
+              !extraValuePreservingActions.has(action.name) &&
               !(knownNumber && valuePreservingNumericActions.has(action.name)))
           ) {
             boundsByDomain.clear();
             knownNumber = false;
+            knownLengthBearing = false;
+            seenTrimmed = undefined;
+            seenNonTrimmed = undefined;
+            trimConflictReported = false;
             continue;
           }
-          if (!constraint) continue;
-          const limit = getNumericLiteral(
-            unwrapTypeExpression(action.node.arguments[0]),
-          );
+
+          if (action.name === 'trimmed' || action.name === 'nonTrimmed') {
+            if (action.name === 'trimmed') {
+              seenTrimmed ??= action.node;
+            } else {
+              seenNonTrimmed ??= action.node;
+            }
+            if (seenTrimmed && seenNonTrimmed && !trimConflictReported) {
+              const firstAction =
+                action.name === 'trimmed' ? 'nonTrimmed()' : 'trimmed()';
+              const secondAction = `${action.name}()`;
+              context.report({
+                node: action.node,
+                messageId: 'conflictingPipeActionPair',
+                data: { firstAction, secondAction },
+              });
+              trimConflictReported = true;
+            }
+            continue;
+          }
+
+          let domain: Domain;
+          let bound: Bound;
+          let exclusive = false;
+          let limit: number | undefined;
+          let zeroArg = false;
+
+          if (isLengthZeroArg) {
+            domain = 'length';
+            if (action.name === 'empty') {
+              bound = 'exact';
+              limit = 0;
+            } else {
+              bound = 'min';
+              limit = 1;
+            }
+            zeroArg = true;
+          } else if (constraint) {
+            [domain, bound, exclusive = false] = constraint;
+            limit = getNumericLiteral(
+              unwrapTypeExpression(action.node.arguments[0]),
+            );
+          } else {
+            continue;
+          }
+
           if (limit === undefined) continue;
 
-          const [domain, bound, exclusive = false] = constraint;
           const bounds = boundsByDomain.get(domain) ?? {};
           boundsByDomain.set(domain, bounds);
           if (bounds.reported) continue;
-          const current = {
+          const current: ConstraintAction = {
             name: action.name,
             limit,
             exclusive,
             node: action.node,
+            zeroArg,
           };
           if (bound !== 'max' && isTighterBound(current, bounds.min, 'min'))
             bounds.min = current;
@@ -143,16 +258,27 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
             (min.limit > max.limit ||
               (min.limit === max.limit && (min.exclusive || max.exclusive)))
           ) {
-            context.report({
-              node: max.node,
-              messageId: 'conflictingPipeActions',
-              data: {
-                firstAction: min.name,
-                firstValue: String(min.limit),
-                secondAction: max.name,
-                secondValue: String(max.limit),
-              },
-            });
+            if (min.zeroArg || max.zeroArg) {
+              context.report({
+                node: max.node,
+                messageId: 'conflictingPipeActionPair',
+                data: {
+                  firstAction: formatConstraintAction(min),
+                  secondAction: formatConstraintAction(max),
+                },
+              });
+            } else {
+              context.report({
+                node: max.node,
+                messageId: 'conflictingPipeActions',
+                data: {
+                  firstAction: min.name,
+                  firstValue: String(min.limit),
+                  secondAction: max.name,
+                  secondValue: String(max.limit),
+                },
+              });
+            }
             bounds.reported = true;
           }
         }
@@ -160,6 +286,12 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
     };
   },
 });
+
+function formatConstraintAction(action: ConstraintAction): string {
+  return action.zeroArg
+    ? `${action.name}()`
+    : `${action.name}(${action.limit})`;
+}
 
 function isTighterBound(
   current: ConstraintAction,

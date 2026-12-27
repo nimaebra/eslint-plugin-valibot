@@ -39,10 +39,17 @@ const LengthSchema = v.pipe(v.string(), v.minLength(2), v.maxLength(10));
 - Length constraints use `minLength()`, `maxLength()`, and `length()`.
 - Size constraints use `minSize()`, `maxSize()`, and `size()`.
 - Numeric value constraints use `minValue()` and `maxValue()`.
+- Entry count constraints use `minEntries()`, `maxEntries()`, and `entries()`.
+- Byte length constraints use `minBytes()`, `maxBytes()`, and `bytes()`.
+- Grapheme count constraints use `minGraphemes()`, `maxGraphemes()`, and `graphemes()`.
+- Code point count constraints use `minCodePoints()`, `maxCodePoints()`, and `codePoints()`.
+- Whitespace state checks flag `trimmed()` combined with `nonTrimmed()` in the same segment.
 
 Each comparison uses finite numeric literals in the same group. An exact constraint supplies both a lower and an upper bound.
 
 For a pipe starting with `number()`, the rule also recognizes `value()` as an exact bound and `gtValue()` and `ltValue()` as exclusive bounds before the first analysis boundary. For example, `minValue(2)` and `ltValue(2)` exclude every value.
+
+For a pipe starting with a known length-bearing schema (`string()`, `array()`, or tuple schemas, including async variants), `empty()` acts as an exact length of `0` and `nonEmpty()` acts as a minimum length of `1`, flagging contradictions such as `empty()` with `nonEmpty()`, `minLength(1)`, or `length(1)`, and `nonEmpty()` with `maxLength(0)` or `length(0)`.
 
 ## Async APIs
 
