@@ -1,5 +1,21 @@
 # eslint-plugin-valibot
 
+## 1.8.0
+
+### Minor Changes
+
+- bc22697: Check calls through `safeParser()` and `safeParserAsync()` with the existing rules for unchecked results, discarded results, and unawaited promises. In pipes rooted at `number()`, report conflicts involving literal `value()`, `gtValue()`, and `ltValue()` bounds.
+
+  Add the opt-in `prefer-strict-tuple-over-array-length` rule. The rule is also available in `all`.
+
+- bc22697: Add the opt-in `no-invalid-variant-option`, `no-raw-check-without-add-issue`, `no-uncalled-valibot-api`, and `no-unreachable-union-member` rules. Each is also enabled in `all`.
+
+  Extend `no-shared-mutable-default` to check `fallback()` and `fallbackAsync()` for any wrapped schema as well as `new Map()` and `new Set()` defaults.
+
+  Extend `no-conflicting-pipe-actions` to report conflicts in `entries`, `bytes`, `graphemes`, and `codePoints` bounds, `trimmed()` combined with `nonTrimmed()`, and `empty()`/`nonEmpty()` contradictions on length-bearing schemas.
+
+- bc22697: Add `no-duplicate-schema-options`, `no-empty-custom-schema`, and `no-stateful-regex`. Enable them individually or together with the `all` preset.
+
 ## 1.7.2
 
 ### Patch Changes
