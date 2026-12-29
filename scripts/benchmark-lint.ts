@@ -10,8 +10,28 @@ const cases = {
     (_, index) => `const value${index} = ${index};`,
   ).join('\n'),
   'large-object': `import * as v from 'valibot'; const Schema = v.object({${Array.from({ length: 1000 }, (_, index) => `field${index}: v.string()`).join(',')}});`,
+  'large-union': `import * as v from 'valibot'; const Schema = v.union([${Array.from({ length: 1000 }, (_, index) => `v.literal(${index % 500})`).join(',')}]);`,
+  'large-variant': `import * as v from 'valibot'; const Schema = v.variant('type', [${Array.from({ length: 200 }, (_, index) => `v.object({ type: v.literal('t${index}'), value: v.string() })`).join(',')}]);`,
+  'raw-check': `import * as v from 'valibot'; ${Array.from({ length: 100 }, (_, index) => `const s${index} = v.pipe(v.string(), v.rawCheck(({ dataset, addIssue }) => { if (!dataset.value) addIssue({ message: 'bad' }); }));`).join('\n')}`,
   'long-pipe': `import * as v from 'valibot'; const Schema = v.pipe(v.string(), ${Array.from({ length: 300 }, () => 'v.minLength(1)').join(',')}, v.trim());`,
   'nested-scopes': `import * as v from 'valibot'; ${Array.from({ length: 100 }, (_, index) => `function fn${index}(v) { function nested() { return v.any(); } return nested(); }`).join('\n')}`,
+  'parser-factories': `
+    import * as v from 'valibot';
+    const parse = v.safeParser(v.string());
+    const parseAsync = v.safeParserAsync(v.string());
+    ${Array.from(
+      { length: 100 },
+      (_, index) => `
+        async function validate${index}(input) {
+          const result = parse(input);
+          if (result.success) console.log(result.output);
+          const alias = parseAsync;
+          await alias(input);
+          return parse(input).output;
+        }
+      `,
+    ).join('\n')}
+  `,
 };
 const config: Linter.Config[] = [
   {

@@ -4,6 +4,7 @@ import {
   isValibotBinding,
   type ValibotImports,
 } from './collect-valibot-imports';
+import { unwrapTypeExpression } from './unwrap-type-expression';
 
 // Valibot exports reserved-word APIs twice, e.g. `null` and `null_`. Rules match
 // on the canonical name, so the underscore aliases are normalized here.
@@ -19,13 +20,15 @@ export function normalizeValibotApiName(name: string): string {
   return RESERVED_WORD_ALIASES.get(name) ?? name;
 }
 
-export function getValibotCallName(
-  node: TSESTree.CallExpression,
+export function getValibotReferenceName(
+  node: TSESTree.Node | null | undefined,
   imports: ValibotImports,
 ): string | null {
-  if (node.callee.type === 'Identifier') {
-    if (!isValibotBinding(node.callee, imports, node.callee.name)) return null;
-    const importedName = imports.importedNames.get(node.callee.name);
+  const target = unwrapTypeExpression(node);
+
+  if (target?.type === 'Identifier') {
+    if (!isValibotBinding(target, imports, target.name)) return null;
+    const importedName = imports.importedNames.get(target.name);
 
     return importedName === undefined
       ? null
@@ -33,17 +36,24 @@ export function getValibotCallName(
   }
 
   if (
-    node.callee.type === 'MemberExpression' &&
-    !node.callee.computed &&
-    node.callee.object.type === 'Identifier' &&
-    node.callee.property.type === 'Identifier' &&
-    imports.namespaces.has(node.callee.object.name) &&
-    isValibotBinding(node.callee.object, imports, node.callee.object.name)
+    target?.type === 'MemberExpression' &&
+    !target.computed &&
+    target.object.type === 'Identifier' &&
+    target.property.type === 'Identifier' &&
+    imports.namespaces.has(target.object.name) &&
+    isValibotBinding(target.object, imports, target.object.name)
   ) {
-    return normalizeValibotApiName(node.callee.property.name);
+    return normalizeValibotApiName(target.property.name);
   }
 
   return null;
+}
+
+export function getValibotCallName(
+  node: TSESTree.CallExpression,
+  imports: ValibotImports,
+): string | null {
+  return getValibotReferenceName(node.callee, imports);
 }
 
 export function isValibotCall(

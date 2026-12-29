@@ -8,7 +8,7 @@
 
 <!-- end auto-generated rule header -->
 
-Disallow using `parseAsync()` or `safeParseAsync()` results without awaiting them. The rule also checks the functions returned by `parserAsync()` when invoked immediately or through local `const` bindings.
+Disallow using `parseAsync()` or `safeParseAsync()` results without awaiting them. The rule also checks the functions returned by `parserAsync()` and `safeParserAsync()` when invoked immediately or through local `const` bindings.
 
 ## Why
 
@@ -65,3 +65,4 @@ The rule offers an editor suggestion that adds `await` where the syntax permits 
 - [Valibot parseAsync() API](https://valibot.dev/api/parseAsync/)
 - [Valibot parserAsync() API](https://valibot.dev/api/parserAsync/)
 - [Valibot safeParseAsync() API](https://valibot.dev/api/safeParseAsync/)
+- [Valibot safeParserAsync() API](https://valibot.dev/api/safeParserAsync/)

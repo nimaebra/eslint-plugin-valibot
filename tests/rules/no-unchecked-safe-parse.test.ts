@@ -20,6 +20,21 @@ ruleTester.run('no-unchecked-safe-parse', noUncheckedSafeParse as never, {
     `${NS}v.parser(Schema)(input).output; (await v.parserAsync(Schema)(input)).output;`,
     `${NS}v.parse(Schema, input).output; v.assert(Schema, input);`,
     {
+      code: `${NS}const parse = v.safeParser(Schema); function f(input) { const result = parse(input); if (!result.success) return; save(result.output); }`,
+    },
+    {
+      code: `${NS}const result = await v.safeParserAsync(Schema)(input); if (result.success) save(result.output);`,
+    },
+    {
+      code: `${NS}const parse = v.safeParser(Schema); function f(parse) { return parse(input).output; }`,
+    },
+    {
+      code: `${NS}let parse = v.safeParser(Schema); parse = other; save(parse(input).output);`,
+    },
+    {
+      code: `${NS}const parse = v.safeParserAsync(Schema); save(parse(input).output);`,
+    },
+    {
       code: `${NS}const result = v.safeParse(v.string(), process.argv[2]);
 if (!result.success) {
   process.exit(1);
@@ -153,6 +168,22 @@ console.log(result.output);`,
     },
   ],
   invalid: [
+    {
+      code: `${NS}save(v.safeParser(Schema)(input).output);`,
+      errors: [error('safeParser(…)')],
+    },
+    {
+      code: `${NS}save((await v.safeParserAsync(Schema)(input)).output);`,
+      errors: [error('safeParserAsync(…)')],
+    },
+    {
+      code: "import { safeParser as factory } from 'jsr:@valibot/valibot@1'; const parse = factory(Schema); const read = parse; const { output } = read(input);",
+      errors: [error('read')],
+    },
+    {
+      code: `${NS}const read = v.safeParser(Schema); const result = read?.(input); save(result.output);`,
+      errors: [error('read')],
+    },
     {
       code: `${NS}function handle(process) { const result = v.safeParse(Schema, input); if (!result.success) process.exit(1); save(result.output); }`,
       errors: [error()],

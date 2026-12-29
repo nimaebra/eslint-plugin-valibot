@@ -1,4 +1,5 @@
 import { RuleTester } from 'eslint';
+import tseslint from 'typescript-eslint';
 
 import { noUnawaitedParseAsync } from '../../src/rules';
 
@@ -17,6 +18,12 @@ ruleTester.run('no-unawaited-parse-async', noUnawaitedParseAsync as never, {
     `${NS}const read = v.parserAsync(Schema); await read(input); read(input).catch(handle);`,
     `${NS}const read = v.parserAsync(Schema); function run(read) { read(input); }`,
     `${NS}let read = v.parserAsync(Schema); read = other; read(input);`,
+    `${NS}v.safeParserAsync(Schema);`,
+    `${NS}const read = v.safeParserAsync(Schema); read(input).then(save);`,
+    `${NS}const read = v.safeParserAsync(Schema); const result = await read(input); result.success;`,
+    `${NS}const read = v.safeParser(Schema); read(input);`,
+    `${NS}const read = v.safeParserAsync(Schema); function f(read) { read(input); }`,
+    `${NS}let read = v.safeParserAsync(Schema); read = other; read(input);`,
     {
       code: `${NS}async function handle(input) {\n  const result = await v.safeParseAsync(Schema, input);\n  return result.success;\n}`,
     },
@@ -71,12 +78,65 @@ ruleTester.run('no-unawaited-parse-async', noUnawaitedParseAsync as never, {
       ],
     },
     {
-      code: `${NS}const read = v.parserAsync(Schema); async function f(user = read(input).name) {}`,
+      code: `${NS}const read = v.safeParserAsync(Schema); read?.(input);`,
+      errors: [
+        {
+          messageId: 'floatingPromise',
+          data: { name: 'read' },
+          suggestions: [
+            {
+              messageId: 'addAwait',
+              data: { name: 'read' },
+              output: `${NS}const read = v.safeParserAsync(Schema); await read?.(input);`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      code: `${NS}v.safeParserAsync(Schema)(input).success;`,
+      errors: [
+        {
+          messageId: 'propertyOnPromise',
+          data: { name: 'safeParserAsync(…)', property: 'success' },
+          suggestions: [
+            {
+              messageId: 'addAwait',
+              data: { name: 'safeParserAsync(…)' },
+              output: `${NS}(await v.safeParserAsync(Schema)(input)).success;`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      code: "import { safeParserAsync } from 'npm:valibot@1'; const read = safeParserAsync(Schema) as Reader; const alias = read; const pending = alias(input); pending.output;",
+      languageOptions: { parser: tseslint.parser },
+      errors: [
+        {
+          messageId: 'propertyOnPromise',
+          data: { name: 'alias', property: 'output' },
+          suggestions: [
+            {
+              messageId: 'addAwait',
+              data: { name: 'alias' },
+              output:
+                "import { safeParserAsync } from 'npm:valibot@1'; const read = safeParserAsync(Schema) as Reader; const alias = read; const pending = await alias(input); pending.output;",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      code: `${NS}const read = v.safeParserAsync(Schema); async function f(value = read(input).output) {}`,
       errors: [{ messageId: 'propertyOnPromise', suggestions: [] }],
     },
     {
-      code: `${NS}const read = v.parserAsync(Schema); class Example { static { read(input); } }`,
-      errors: [{ messageId: 'floatingPromise', suggestions: [] }],
+      code: `${NS}const read = v.safeParserAsync(Schema); class Example { result = read(input).output; static { read(input); } }`,
+      errors: [
+        { messageId: 'propertyOnPromise', suggestions: [] },
+        { messageId: 'floatingPromise', suggestions: [] },
+      ],
     },
     {
       code: `${NS}async function handle(input) {\n  v.parseAsync(Schema, input);\n}`,

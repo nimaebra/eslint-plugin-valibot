@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 
 import { ASYNC_PIPE_ACTIONS } from '../../src/rules/no-async-action-in-sync-pipe';
+import { KNOWN_PIPE_ACTIONS } from '../../src/rules/no-uncalled-valibot-api';
 import { SCHEMA_CALL_NAMES } from '../../src/utils/is-schema-expression';
 import { getIssueMessageParameterIndex } from '../../src/utils/issue-message-signatures';
 import { normalizeValibotApiName } from '../../src/utils/is-valibot-call';
@@ -164,6 +165,27 @@ describe('Valibot API coverage', () => {
       })
       .map(([name]) => name)
       .filter((name) => !ASYNC_PIPE_ACTIONS.has(name));
+
+    expect(missing).toEqual([]);
+  });
+
+  it('knows every Valibot pipe action', () => {
+    const missing = valibotFunctions
+      .filter(([, fn]) => {
+        const kind = probeKind(fn)?.kind;
+
+        return (
+          kind === 'validation' ||
+          kind === 'transformation' ||
+          kind === 'metadata'
+        );
+      })
+      .map(([name]) => normalizeValibotApiName(name))
+      .filter(
+        (name) =>
+          !KNOWN_PIPE_ACTIONS.has(name) &&
+          !KNOWN_PIPE_ACTIONS.has(name.replace(/Async$/u, '')),
+      );
 
     expect(missing).toEqual([]);
   });

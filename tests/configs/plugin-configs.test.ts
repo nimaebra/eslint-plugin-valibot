@@ -75,6 +75,14 @@ describe('plugin config exports', () => {
   });
 
   it.each([
+    'no-duplicate-schema-options',
+    'no-empty-custom-schema',
+    'no-invalid-variant-option',
+    'no-raw-check-without-add-issue',
+    'no-stateful-regex',
+    'no-uncalled-valibot-api',
+    'no-unreachable-union-member',
+    'prefer-strict-tuple-over-array-length',
     'no-async-callback-in-sync-validation',
     'no-object-reshape-after-pipe',
     'no-truthy-string-coercion',

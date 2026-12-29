@@ -7,7 +7,17 @@ import { evaluateRuleCode, ruleConfig } from '../helpers/rule-runtime';
 
 import {
   noAsyncCallbackInSyncValidation,
+  noConflictingPipeActions,
+  noDuplicateSchemaOptions,
+  noEmptyCustomSchema,
+  noInvalidVariantOption,
   noObjectReshapeAfterPipe,
+  noRawCheckWithoutAddIssue,
+  noSharedMutableDefault,
+  noStatefulRegex,
+  noUncalledValibotApi,
+  noUncheckedSafeParse,
+  noUnreachableUnionMember,
 } from '../../src/rules';
 
 const linter = new Linter();
@@ -18,13 +28,33 @@ const config: Linter.Config[] = [
         rules: {
           'no-async-callback-in-sync-validation':
             noAsyncCallbackInSyncValidation as never,
+          'no-conflicting-pipe-actions': noConflictingPipeActions as never,
+          'no-duplicate-schema-options': noDuplicateSchemaOptions as never,
+          'no-empty-custom-schema': noEmptyCustomSchema as never,
+          'no-invalid-variant-option': noInvalidVariantOption as never,
           'no-object-reshape-after-pipe': noObjectReshapeAfterPipe as never,
+          'no-raw-check-without-add-issue': noRawCheckWithoutAddIssue as never,
+          'no-shared-mutable-default': noSharedMutableDefault as never,
+          'no-stateful-regex': noStatefulRegex as never,
+          'no-uncalled-valibot-api': noUncalledValibotApi as never,
+          'no-unchecked-safe-parse': noUncheckedSafeParse as never,
+          'no-unreachable-union-member': noUnreachableUnionMember as never,
         },
       },
     },
     rules: {
       'valibot/no-async-callback-in-sync-validation': 'error',
+      'valibot/no-conflicting-pipe-actions': 'error',
+      'valibot/no-duplicate-schema-options': 'error',
+      'valibot/no-empty-custom-schema': 'error',
+      'valibot/no-invalid-variant-option': 'error',
       'valibot/no-object-reshape-after-pipe': 'error',
+      'valibot/no-raw-check-without-add-issue': 'error',
+      'valibot/no-shared-mutable-default': 'error',
+      'valibot/no-stateful-regex': 'error',
+      'valibot/no-uncalled-valibot-api': 'error',
+      'valibot/no-unchecked-safe-parse': 'error',
+      'valibot/no-unreachable-union-member': 'error',
     },
   },
 ];
@@ -90,5 +120,173 @@ describe('runtime behavior behind validation rules', () => {
       v.safeParse(schema, { name: 'Ada' }).success;
     `);
     expect(corrected).toEqual({ reports: [], result: true });
+  });
+
+  it('reports duplicate union options that affect failure details', () => {
+    const duplicate = lintAndRun(`
+      const schema = v.union([v.literal('draft'), v.literal('published'), v.literal('draft')]);
+      v.safeParse(schema, 'other').issues[0].issues.length;
+    `);
+    const unique = lintAndRun(`
+      const schema = v.union([v.literal('draft'), v.literal('published')]);
+      v.safeParse(schema, 'other').issues[0].issues.length;
+    `);
+    expect(duplicate).toEqual({ reports: ['duplicateOption'], result: 3 });
+    expect(unique).toEqual({ reports: [], result: 2 });
+  });
+
+  it('catches custom schemas with a missing predicate', async () => {
+    expect(() => lintAndRun("v.safeParse(v.custom(), 'input');")).toThrow(
+      TypeError,
+    );
+
+    const result = lintAndRun("v.safeParseAsync(v.customAsync(), 'input');");
+    expect(result.reports).toEqual(['missingPredicate']);
+    await expect(result.result).rejects.toThrow(TypeError);
+  });
+
+  it.each(['g', 'y'])(
+    'catches regex validation whose state changes with the %s flag',
+    (flag) => {
+      const source = (flags: string) => `
+      const schema = v.pipe(v.string(), v.regex(/a/${flags}));
+      [v.safeParse(schema, 'a').success, v.safeParse(schema, 'a').success];
+    `;
+      expect(lintAndRun(source(flag))).toEqual({
+        reports: ['statefulRegex'],
+        result: [true, false],
+      });
+      expect(lintAndRun(source(''))).toEqual({
+        reports: [],
+        result: [true, true],
+      });
+    },
+  );
+
+  it('requires handling failed validation from a function created by safeParser()', () => {
+    const unsafe = lintAndRun(`
+      const read = v.safeParser(v.number());
+      read('unvalidated').output;
+    `);
+    const guarded = lintAndRun(`
+      const read = v.safeParser(v.number());
+      const result = read('unvalidated');
+      result.success ? result.output : 'invalid';
+    `);
+    expect(unsafe).toEqual({
+      reports: ['uncheckedOutput'],
+      result: 'unvalidated',
+    });
+    expect(guarded).toEqual({ reports: [], result: 'invalid' });
+  });
+
+  it('compares exclusive bounds within a pipe segment', () => {
+    const empty = lintAndRun(`
+      const schema = v.pipe(v.number(), v.minValue(2), v.ltValue(2));
+      v.safeParse(schema, 2).success;
+    `);
+    const transformed = lintAndRun(`
+      const schema = v.pipe(v.number(), v.minValue(2), v.transform((value) => value - 1), v.ltValue(2));
+      v.safeParse(schema, 2).success;
+    `);
+    expect(empty).toEqual({
+      reports: ['conflictingPipeActions'],
+      result: false,
+    });
+    expect(transformed).toEqual({ reports: [], result: true });
+  });
+
+  it('catches rawCheck() returning a boolean instead of calling addIssue()', () => {
+    const unsafe = lintAndRun(`
+      const schema = v.pipe(v.string(), v.rawCheck(({ dataset }) => dataset.value.length > 5));
+      v.safeParse(schema, 'a').success;
+    `);
+    expect(unsafe).toEqual({ reports: ['ignoredReturnValue'], result: true });
+
+    const fixed = lintAndRun(`
+      const schema = v.pipe(v.string(), v.rawCheck(({ dataset, addIssue }) => {
+        if (dataset.value.length <= 5) addIssue({ message: 'Too short' });
+      }));
+      v.safeParse(schema, 'a').success;
+    `);
+    expect(fixed).toEqual({ reports: [], result: false });
+  });
+
+  it('catches variant() options missing the discriminator key', () => {
+    const messages = linter.verify(
+      `const v = require('valibot');\nconst schema = v.variant('type', [v.object({ kind: v.literal('a') })]);`,
+      config,
+    );
+    expect(messages.map((m) => m.messageId)).toEqual([
+      'missingDiscriminatorKey',
+    ]);
+    expect(() =>
+      v.safeParse(
+        v.variant('type', [v.object({ kind: v.literal('a') }) as never]),
+        { kind: 'a' },
+      ),
+    ).toThrow(TypeError);
+  });
+
+  it('catches uncalled Valibot schema and pipe action references', () => {
+    const uncalledSchema = linter.verify(
+      `const v = require('valibot');\nv.object({ a: v.string });`,
+      config,
+    );
+    const uncalledAction = linter.verify(
+      `const v = require('valibot');\nv.pipe(v.string(), v.trim);`,
+      config,
+    );
+    expect(uncalledSchema.map((m) => m.messageId)).toEqual(['uncalledApi']);
+    expect(uncalledAction.map((m) => m.messageId)).toEqual(['uncalledApi']);
+    expect(() =>
+      v.safeParse(v.object({ a: v.string as never }), { a: 'x' }),
+    ).toThrow(TypeError);
+    expect(() =>
+      v.safeParse(v.pipe(v.string(), v.trim as never), ' x '),
+    ).toThrow(TypeError);
+  });
+
+  it('catches union options shadowed by an earlier any()', () => {
+    const shadowed = lintAndRun(`
+      const schema = v.union([v.any(), v.pipe(v.string(), v.transform(() => 'changed'))]);
+      const result = v.safeParse(schema, 'hi');
+      result.success ? result.output : null;
+    `);
+    expect(shadowed).toEqual({ reports: ['unreachableMember'], result: 'hi' });
+  });
+
+  it('catches fallback() returning the same mutable array reference', () => {
+    const shared = lintAndRun(`
+      const schema = v.fallback(v.array(v.string()), []);
+      v.parse(schema, 123) === v.parse(schema, 456);
+    `);
+    expect(shared).toEqual({ reports: ['sharedDefault'], result: true });
+
+    const fresh = lintAndRun(`
+      const schema = v.fallback(v.array(v.string()), () => []);
+      v.parse(schema, 123) === v.parse(schema, 456);
+    `);
+    expect(fresh).toEqual({ reports: [], result: false });
+  });
+
+  it('catches contradictory trimmed/nonTrimmed and empty/nonEmpty actions', () => {
+    const whitespace = lintAndRun(`
+      const schema = v.pipe(v.string(), v.trimmed(), v.nonTrimmed());
+      [v.safeParse(schema, 'hi').success, v.safeParse(schema, ' hi ').success];
+    `);
+    expect(whitespace).toEqual({
+      reports: ['conflictingPipeActionPair'],
+      result: [false, false],
+    });
+
+    const emptiness = lintAndRun(`
+      const schema = v.pipe(v.string(), v.empty(), v.nonEmpty());
+      [v.safeParse(schema, '').success, v.safeParse(schema, 'a').success];
+    `);
+    expect(emptiness).toEqual({
+      reports: ['conflictingPipeActionPair'],
+      result: [false, false],
+    });
   });
 });
