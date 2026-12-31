@@ -4,6 +4,8 @@
 
 <!-- end auto-generated rule header -->
 
+## Why
+
 Valibot evaluates `union()` and `unionAsync()` options sequentially and returns the first matching result. Any option after a bare `any()` or `unknown()` schema is never reached, and literals, picklists, or piped schemas after a matching bare scalar schema (`string()`, `number()`, `boolean()`, or `bigint()`) are likewise shadowed.
 
 Enable this rule by rule ID or with the `all` preset.
@@ -33,6 +35,10 @@ const RefinedBeforeBroad = v.union([v.pipe(v.string(), v.email()), v.string()]);
 ## Scope
 
 Checks `union()` and `unionAsync()` calls with array literal options containing no holes or spreads. `v.nan()` after `v.number()` is allowed because Valibot's `number()` rejects `NaN`. Exact duplicate bare scalar calls such as `[v.string(), v.string()]` are left to `valibot/no-duplicate-schema-options`.
+
+## Autofix
+
+No. Reordering or removing options can change the output and the reported issues.
 
 ## Further Reading
 

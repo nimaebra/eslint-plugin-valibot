@@ -4,6 +4,8 @@
 
 <!-- end auto-generated rule header -->
 
+## Why
+
 Reshaping a piped object can change its declared entries while parsing still uses the original schema. Apply `pick()`, `omit()`, `partial()`, or `required()` to the base object, then add compatible checks and transformations. Review any checks that refer to fields affected by the reshape.
 
 ## Incorrect
@@ -31,6 +33,17 @@ const Name = v.pipe(
 );
 ```
 
+<!-- end auto-generated rule options -->
+
+## Scope
+
 The rule follows local `const` aliases, nested `pipe()` and `pipeAsync()` calls, and earlier reshapes back to a Valibot object constructor. One-argument and metadata-only pipes count. It also covers `partialAsync()` and `requiredAsync()`.
 
-<!-- end auto-generated rule options -->
+## Autofix
+
+No. Checks in the pipe may refer to fields that the reshape removes or changes.
+
+## Further Reading
+
+- [Valibot pick() API](https://valibot.dev/api/pick/)
+- [Valibot pipe() API](https://valibot.dev/api/pipe/)

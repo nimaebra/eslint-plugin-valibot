@@ -4,6 +4,8 @@
 
 <!-- end auto-generated rule header -->
 
+## Why
+
 `custom()` and `customAsync()` call a predicate to validate the input. In JavaScript, constructing either schema with zero arguments succeeds, but parsing throws or rejects with a `TypeError` when Valibot tries to call the missing predicate.
 
 Enable this rule by rule ID or with the `all` preset.
@@ -27,6 +29,10 @@ const VerifiedId = v.customAsync(async (input) => verifyId(input));
 ```
 
 <!-- end auto-generated rule options -->
+
+## Autofix
+
+No. Only you know what the schema should accept.
 
 ## Further Reading
 

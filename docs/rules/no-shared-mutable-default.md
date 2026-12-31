@@ -6,6 +6,8 @@
 
 <!-- end auto-generated rule header -->
 
+## Why
+
 Use a factory when a mutable default is returned by reference across parses. Sharing an array, object, or `Date` allows mutations from one parse result to affect later results.
 
 This rule is opt-in and is also enabled by `all`. It is not included in `recommended`, `strict`, or `stylistic`.

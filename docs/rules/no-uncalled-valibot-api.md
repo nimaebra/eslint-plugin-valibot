@@ -6,6 +6,8 @@
 
 <!-- end auto-generated rule header -->
 
+## Why
+
 Passing an uncalled Valibot schema constructor or pipe action function (for example `v.object({ name: v.string })` or `v.pipe(v.string(), v.trim)`) compiles in plain JavaScript but throws a `TypeError` at runtime when Valibot tries to invoke `~run`.
 
 Enable this rule by rule ID or with the `all` preset.
