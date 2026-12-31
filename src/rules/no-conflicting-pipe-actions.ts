@@ -1,4 +1,4 @@
-import type { TSESTree } from '@typescript-eslint/utils';
+import type { TSESLint, TSESTree } from '@typescript-eslint/utils';
 
 import { createRule } from '../utils/create-rule';
 import {
@@ -12,10 +12,11 @@ import {
 } from '../utils/pipe-analysis';
 import {
   getValibotCallVariant,
-  isValibotCall,
   isValibotCallOrAsync,
 } from '../utils/is-valibot-call';
+import { resolveLocalInitializer } from '../utils/local-initializer';
 import { getNumericLiteral } from '../utils/numeric-literal';
+import { isGlobalReference } from '../utils/referenced-variable';
 import { unwrapTypeExpression } from '../utils/unwrap-type-expression';
 
 type Options = [];
@@ -28,35 +29,49 @@ type Domain =
   | 'entries'
   | 'bytes'
   | 'graphemes'
-  | 'codePoints';
-type Bound = 'min' | 'max' | 'exact';
+  | 'codePoints'
+  | 'words';
+type Bound = 'min' | 'max' | 'exact' | 'not';
 type Constraint = [domain: Domain, bound: Bound, exclusive?: boolean];
 
 const constraints = new Map<string, Constraint>([
   ['minLength', ['length', 'min']],
   ['maxLength', ['length', 'max']],
   ['length', ['length', 'exact']],
+  ['notLength', ['length', 'not']],
   ['minSize', ['size', 'min']],
   ['maxSize', ['size', 'max']],
   ['size', ['size', 'exact']],
+  ['notSize', ['size', 'not']],
   ['minValue', ['value', 'min']],
   ['maxValue', ['value', 'max']],
   ['minEntries', ['entries', 'min']],
   ['maxEntries', ['entries', 'max']],
   ['entries', ['entries', 'exact']],
+  ['notEntries', ['entries', 'not']],
   ['minBytes', ['bytes', 'min']],
   ['maxBytes', ['bytes', 'max']],
   ['bytes', ['bytes', 'exact']],
+  ['notBytes', ['bytes', 'not']],
   ['minGraphemes', ['graphemes', 'min']],
   ['maxGraphemes', ['graphemes', 'max']],
   ['graphemes', ['graphemes', 'exact']],
+  ['notGraphemes', ['graphemes', 'not']],
   ['minCodePoints', ['codePoints', 'min']],
   ['maxCodePoints', ['codePoints', 'max']],
   ['codePoints', ['codePoints', 'exact']],
+  ['notCodePoints', ['codePoints', 'not']],
+  ['minWords', ['words', 'min']],
+  ['maxWords', ['words', 'max']],
+  ['words', ['words', 'exact']],
+  ['notWords', ['words', 'not']],
 ]);
 
-const numericConstraints = new Map<string, Constraint>([
+const ORDERED_VALUE_SCHEMAS = new Set(['bigint', 'date', 'number']);
+
+const orderedValueConstraints = new Map<string, Constraint>([
   ['value', ['value', 'exact']],
+  ['notValue', ['value', 'not']],
   ['gtValue', ['value', 'min', true]],
   ['ltValue', ['value', 'max', true]],
 ]);
@@ -73,13 +88,6 @@ const valuePreservingNumericActions = new Set([
 const extraValuePreservingActions = new Set([
   'empty',
   'nonEmpty',
-  'notBytes',
-  'notCodePoints',
-  'notEntries',
-  'notGraphemes',
-  'notLength',
-  'notSize',
-  'notWords',
   'trimmed',
   'nonTrimmed',
 ]);
@@ -93,8 +101,16 @@ const LENGTH_BEARING_SCHEMAS = new Set([
   'tupleWithRest',
 ]);
 
+interface Limit {
+  /** Limits are only comparable when their kinds match. */
+  kind: 'bigint' | 'date' | 'number';
+  value: bigint | number;
+  text: string;
+}
+
 interface ConstraintAction {
-  limit: number;
+  limit: Limit['value'];
+  text: string;
   exclusive: boolean;
   name: string;
   node: TSESTree.CallExpression;
@@ -104,6 +120,8 @@ interface ConstraintAction {
 interface Bounds {
   min?: ConstraintAction;
   max?: ConstraintAction;
+  exact?: ConstraintAction;
+  excluded: Map<Limit['value'], ConstraintAction>;
   reported?: boolean;
 }
 
@@ -141,14 +159,14 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
         }
 
         const head = unwrapTypeExpression(node.arguments[0]);
-        let knownNumber =
-          head?.type === 'CallExpression' &&
-          !head.optional &&
-          isValibotCall(head, imports, 'number');
         const headVariant =
           head?.type === 'CallExpression' && !head.optional
             ? getValibotCallVariant(head, imports)
             : null;
+        let knownOrderedValue =
+          headVariant !== null &&
+          !headVariant.isAsync &&
+          ORDERED_VALUE_SCHEMAS.has(headVariant.name);
         let knownLengthBearing =
           headVariant !== null && LENGTH_BEARING_SCHEMAS.has(headVariant.name);
 
@@ -156,7 +174,7 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
         const byIndex = new Map(
           actions.map((action) => [action.actionIndex, action]),
         );
-        const boundsByDomain = new Map<Domain, Bounds>();
+        const boundsByDomain = new Map<string, Bounds>();
         let seenTrimmed: TSESTree.CallExpression | undefined;
         let seenNonTrimmed: TSESTree.CallExpression | undefined;
         let trimConflictReported = false;
@@ -170,7 +188,9 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
           const constraint =
             action &&
             (constraints.get(action.name) ??
-              (knownNumber ? numericConstraints.get(action.name) : undefined));
+              (knownOrderedValue
+                ? orderedValueConstraints.get(action.name)
+                : undefined));
 
           if (
             !action ||
@@ -179,10 +199,13 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
               !isLengthZeroArg &&
               !VALUE_PRESERVING_ACTION_NAMES.has(action.name) &&
               !extraValuePreservingActions.has(action.name) &&
-              !(knownNumber && valuePreservingNumericActions.has(action.name)))
+              !(
+                knownOrderedValue &&
+                valuePreservingNumericActions.has(action.name)
+              ))
           ) {
             boundsByDomain.clear();
-            knownNumber = false;
+            knownOrderedValue = false;
             knownLengthBearing = false;
             seenTrimmed = undefined;
             seenNonTrimmed = undefined;
@@ -211,71 +234,98 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
           }
 
           let domain: Domain;
+          let locale = '';
           let bound: Bound;
           let exclusive = false;
-          let limit: number | undefined;
+          let limit: Limit | undefined;
           let zeroArg = false;
 
           if (isLengthZeroArg) {
             domain = 'length';
             if (action.name === 'empty') {
               bound = 'exact';
-              limit = 0;
+              limit = { kind: 'number', value: 0, text: '' };
             } else {
               bound = 'min';
-              limit = 1;
+              limit = { kind: 'number', value: 1, text: '' };
             }
             zeroArg = true;
           } else if (constraint) {
             [domain, bound, exclusive = false] = constraint;
-            limit = getNumericLiteral(
-              unwrapTypeExpression(action.node.arguments[0]),
-            );
+            const [first, second] = action.node.arguments;
+            if (domain === 'words') {
+              const localeNode = resolveLocalInitializer(first, sourceCode);
+              if (
+                localeNode?.type !== 'Literal' ||
+                typeof localeNode.value !== 'string'
+              )
+                continue;
+              locale = localeNode.value;
+            }
+            limit = getLimit(domain === 'words' ? second : first, sourceCode);
           } else {
             continue;
           }
 
           if (limit === undefined) continue;
 
-          const bounds = boundsByDomain.get(domain) ?? {};
-          boundsByDomain.set(domain, bounds);
+          const key = [domain, limit.kind, locale].join(':');
+          const bounds: Bounds = boundsByDomain.get(key) ?? {
+            excluded: new Map(),
+          };
+          boundsByDomain.set(key, bounds);
           if (bounds.reported) continue;
           const current: ConstraintAction = {
             name: action.name,
-            limit,
+            limit: limit.value,
+            text: locale ? `'${locale}', ${limit.text}` : limit.text,
             exclusive,
             node: action.node,
             zeroArg,
           };
-          if (bound !== 'max' && isTighterBound(current, bounds.min, 'min'))
-            bounds.min = current;
-          if (bound !== 'min' && isTighterBound(current, bounds.max, 'max'))
-            bounds.max = current;
-          const { min, max } = bounds;
+          if (bound === 'not') bounds.excluded.set(current.limit, current);
+          if (bound === 'exact') bounds.exact ??= current;
           if (
+            (bound === 'min' || bound === 'exact') &&
+            isTighterBound(current, bounds.min, 'min')
+          )
+            bounds.min = current;
+          if (
+            (bound === 'max' || bound === 'exact') &&
+            isTighterBound(current, bounds.max, 'max')
+          )
+            bounds.max = current;
+          const { min, max, exact } = bounds;
+          const excluded = exact && bounds.excluded.get(exact.limit);
+          const conflict: [ConstraintAction, ConstraintAction] | undefined =
             min &&
             max &&
             (min.limit > max.limit ||
               (min.limit === max.limit && (min.exclusive || max.exclusive)))
-          ) {
-            if (min.zeroArg || max.zeroArg) {
+              ? [min, max]
+              : exact && excluded
+                ? [exact, excluded]
+                : undefined;
+          if (conflict) {
+            const [first, second] = conflict;
+            if (first.zeroArg || second.zeroArg) {
               context.report({
-                node: max.node,
+                node: second.node,
                 messageId: 'conflictingPipeActionPair',
                 data: {
-                  firstAction: formatConstraintAction(min),
-                  secondAction: formatConstraintAction(max),
+                  firstAction: formatConstraintAction(first),
+                  secondAction: formatConstraintAction(second),
                 },
               });
             } else {
               context.report({
-                node: max.node,
+                node: second.node,
                 messageId: 'conflictingPipeActions',
                 data: {
-                  firstAction: min.name,
-                  firstValue: String(min.limit),
-                  secondAction: max.name,
-                  secondValue: String(max.limit),
+                  firstAction: first.name,
+                  firstValue: first.text,
+                  secondAction: second.name,
+                  secondValue: second.text,
                 },
               });
             }
@@ -287,10 +337,52 @@ export const noConflictingPipeActions = createRule<Options, MessageIds>({
   },
 });
 
+// Date-only strings and strings with an explicit offset denote the same instant
+// in every time zone. Other formats depend on the machine that parses them.
+const PORTABLE_ISO_DATE =
+  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+
+function getLimit(
+  node: TSESTree.Node | undefined,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): Limit | undefined {
+  // Read dates only inline: a date in a variable can be mutated.
+  const inline = unwrapTypeExpression(node);
+  if (
+    inline?.type === 'NewExpression' &&
+    inline.arguments.length === 1 &&
+    isGlobalReference(sourceCode, inline.callee, 'Date')
+  ) {
+    const [argument] = inline.arguments;
+    if (
+      argument.type !== 'Literal' ||
+      typeof argument.value !== 'string' ||
+      !PORTABLE_ISO_DATE.test(argument.value)
+    )
+      return undefined;
+    const value = Date.parse(argument.value);
+    return Number.isNaN(value)
+      ? undefined
+      : { kind: 'date', value, text: `new Date('${argument.value}')` };
+  }
+
+  const resolved = resolveLocalInitializer(node, sourceCode);
+  const number = getNumericLiteral(resolved);
+  if (number !== undefined)
+    return { kind: 'number', value: number, text: String(number) };
+
+  const negative =
+    resolved?.type === 'UnaryExpression' && resolved.operator === '-';
+  const literal = negative ? resolved.argument : resolved;
+  if (literal?.type === 'Literal' && typeof literal.value === 'bigint') {
+    const value = negative ? -literal.value : literal.value;
+    return { kind: 'bigint', value, text: `${value}n` };
+  }
+  return undefined;
+}
+
 function formatConstraintAction(action: ConstraintAction): string {
-  return action.zeroArg
-    ? `${action.name}()`
-    : `${action.name}(${action.limit})`;
+  return action.zeroArg ? `${action.name}()` : `${action.name}(${action.text})`;
 }
 
 function isTighterBound(

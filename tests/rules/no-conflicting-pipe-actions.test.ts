@@ -16,6 +16,28 @@ ruleTester.run(
   noConflictingPipeActions as never,
   {
     valid: [
+      ...[
+        'v.bigint(), v.minValue(2n), v.maxValue(2n)',
+        'v.bigint(), v.minValue(5n), v.maxValue(2)',
+        "v.date(), v.minValue(new Date('2024-01-01')), v.maxValue(new Date('2025-01-01'))",
+        // The order of a date without an offset depends on the time zone.
+        "v.date(), v.minValue(new Date('2025-01-01T00:00')), v.maxValue(new Date('2024-12-31T23:00Z'))",
+        "v.date(), v.minValue(new Date('nope')), v.maxValue(new Date('2020-01-01'))",
+        "v.date(), v.minValue(new Date('2025-99-01')), v.maxValue(new Date('2020-01-01'))",
+        "v.date(), v.minValue(new Date(2025, 0)), v.maxValue(new Date('2020-01-01'))",
+        'v.date(), v.minValue(new Date(input)), v.maxValue(new Date(0))',
+        "v.string(), v.minWords('en', 5), v.maxWords('ja', 2)",
+        "v.string(), v.minWords(locale, 5), v.maxWords('en', 2)",
+        "v.string(), v.minWords('en', 2), v.maxWords('en', 5)",
+        'v.string(), v.length(2), v.notLength(3)',
+        'v.string(), v.minLength(2), v.notLength(2)',
+        'v.string(), v.value("a"), v.notValue("a")',
+        'v.string(), v.length(2), v.trim(), v.notLength(2)',
+        'v.number(), v.value(2), v.notValue(2n)',
+      ].map((args) => `${ns}v.pipe(${args});`),
+      // A date in a variable can be mutated before the schema runs.
+      `${ns}const min = new Date('2025-01-01'); min.setFullYear(2000); v.pipe(v.date(), v.minValue(min), v.maxValue(new Date('2020-01-01')));`,
+      `${ns}class Date {} v.pipe(v.date(), v.minValue(new Date('2025-01-01')), v.maxValue(new Date('2020-01-01')));`,
       `${ns}v.pipe(v.number(), v.minValue(2), v.value(2), v.maxValue(2));`,
       `${ns}v.pipe(v.number(), v.gtValue(1), v.ltValue(2));`,
       `${ns}v.pipe(v.number(), v.gtValue(limit), v.ltValue(2));`,
@@ -51,7 +73,7 @@ ruleTester.run(
         code: "import * as v from 'valibot';\nconst Schema = v.pipe(v.string(), v.minLength(5), v.maxLength(5));",
       },
       {
-        code: "import * as v from 'valibot';\nconst min = 10;\nconst Schema = v.pipe(v.string(), v.minLength(min), v.maxLength(5));",
+        code: "import * as v from 'valibot';\nlet min = 10;\nconst Schema = v.pipe(v.string(), v.minLength(min), v.maxLength(5));",
       },
       {
         code: "import * as v from 'valibot';\nconst Schema = v.pipe(v.string(), v.minLength(10), v.transform(() => 'x'), v.maxLength(5));",
@@ -71,6 +93,97 @@ ruleTester.run(
       `${ns}v.pipe(v.set(v.string()), v.empty(), v.nonEmpty());`,
     ],
     invalid: [
+      ...(
+        [
+          [
+            'v.bigint(), v.minValue(5n), v.maxValue(2n)',
+            'minValue',
+            '5n',
+            'maxValue',
+            '2n',
+          ],
+          [
+            'v.bigint(), v.gtValue(-2n), v.ltValue(-2n)',
+            'gtValue',
+            '-2n',
+            'ltValue',
+            '-2n',
+          ],
+          [
+            'v.bigint(), v.value(5n), v.notValue(5n)',
+            'value',
+            '5n',
+            'notValue',
+            '5n',
+          ],
+          [
+            "v.date(), v.minValue(new Date('2025-01-01')), v.maxValue(new Date('2020-01-01T00:00:00Z'))",
+            'minValue',
+            "new Date('2025-01-01')",
+            'maxValue',
+            "new Date('2020-01-01T00:00:00Z')",
+          ],
+          [
+            "v.string(), v.minWords('en', 5), v.maxWords('en', 2)",
+            'minWords',
+            "'en', 5",
+            'maxWords',
+            "'en', 2",
+          ],
+          [
+            "v.string(), v.words('en', 2), v.notWords('en', 2)",
+            'words',
+            "'en', 2",
+            'notWords',
+            "'en', 2",
+          ],
+          [
+            'v.string(), v.length(2), v.notLength(2)',
+            'length',
+            '2',
+            'notLength',
+            '2',
+          ],
+          [
+            'v.string(), v.notLength(2), v.minLength(2), v.length(2)',
+            'length',
+            '2',
+            'notLength',
+            '2',
+          ],
+          ['v.file(), v.size(2), v.notSize(2)', 'size', '2', 'notSize', '2'],
+          [
+            'v.number(), v.value(2), v.notValue(2)',
+            'value',
+            '2',
+            'notValue',
+            '2',
+          ],
+          [
+            'v.number(), v.minValue(5), v.notValue(7), v.maxValue(2)',
+            'minValue',
+            '5',
+            'maxValue',
+            '2',
+          ],
+        ] as const
+      ).map(([args, firstAction, firstValue, secondAction, secondValue]) => ({
+        code: `${ns}v.pipe(${args});`,
+        errors: [
+          {
+            messageId: 'conflictingPipeActions',
+            data: { firstAction, firstValue, secondAction, secondValue },
+          },
+        ],
+      })),
+      {
+        code: `${ns}v.pipe(v.string(), v.empty(), v.notLength(0));`,
+        errors: [{ messageId: 'conflictingPipeActionPair' }],
+      },
+      {
+        code: `${ns}const MIN = 10; const LIMIT = MIN; v.pipe(v.string(), v.minLength(LIMIT), v.maxLength(5));`,
+        errors: [{ messageId: 'conflictingPipeActions' }],
+      },
       ...['trimmed', 'nonTrimmed'].map((name) => ({
         code: `${ns}v.pipe(v.string(), v.minLength(4), v.${name}(), v.maxLength(2));`,
         errors: [{ messageId: 'conflictingPipeActions' }],

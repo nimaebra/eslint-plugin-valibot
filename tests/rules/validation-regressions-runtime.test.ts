@@ -65,7 +65,7 @@ function lintAndRun(code: string) {
   expect(messages.some((message) => message.fatal)).toBe(false);
   return {
     reports: messages.map(({ messageId }) => messageId),
-    result: runInNewContext(source, { require: () => v }) as unknown,
+    result: runInNewContext(source, { require: () => v, Date }) as unknown,
   };
 }
 
@@ -288,5 +288,46 @@ describe('runtime behavior behind validation rules', () => {
       reports: ['conflictingPipeActionPair'],
       result: [false, false],
     });
+  });
+
+  it.each([
+    ['v.bigint(), v.minValue(5n), v.maxValue(2n)', '[1n, 2n, 3n, 5n, 6n]'],
+    ['v.bigint(), v.value(5n), v.notValue(5n)', '[4n, 5n, 6n]'],
+    [
+      "v.date(), v.minValue(new Date('2025-01-01')), v.maxValue(new Date('2020-01-01'))",
+      "['2019-01-01', '2020-01-01', '2022-01-01', '2025-01-01', '2026-01-01'].map((date) => new Date(date))",
+    ],
+    [
+      "v.date(), v.value(new Date('2025-01-01')), v.notValue(new Date('2025-01-01'))",
+      "[new Date('2025-01-01'), new Date('2025-01-02')]",
+    ],
+    [
+      "v.string(), v.minWords('en', 3), v.maxWords('en', 1)",
+      "['', 'a', 'a b', 'a b c', 'a b c d']",
+    ],
+    [
+      "v.string(), v.words('en', 2), v.notWords('en', 2)",
+      "['a', 'a b', 'a b c']",
+    ],
+    ['v.string(), v.length(2), v.notLength(2)', "['a', 'ab', 'abc']"],
+    ['v.number(), v.value(2), v.notValue(2)', '[1, 2, 3]'],
+  ])('reports pipes that reject every input: %s', (args, inputs) => {
+    expect(
+      lintAndRun(`
+        const schema = v.pipe(${args});
+        ${inputs}.some((input) => v.safeParse(schema, input).success);
+      `),
+    ).toEqual({ reports: ['conflictingPipeActions'], result: false });
+  });
+
+  it('defines issues exactly when safeParse() fails', () => {
+    expect(
+      lintAndRun(`
+        [1, 'invalid'].map((input) => {
+          const result = v.safeParse(v.number(), input);
+          return result.issues ? 'failed' : result.output;
+        }).join();
+      `),
+    ).toEqual({ reports: [], result: '1,failed' });
   });
 });

@@ -18,7 +18,8 @@ import {
 
 type Options = [];
 type MessageIds = 'uncheckedOutput';
-type ResultProperty = 'success' | 'output';
+type ResultFlag = 'success' | 'issues';
+type ResultProperty = ResultFlag | 'output';
 
 interface TrackedResult {
   declaration: TSESTree.VariableDeclarator;
@@ -129,7 +130,10 @@ export const noUncheckedSafeParse = createRule<Options, MessageIds>({
         return;
 
       const results = new Map<TSESLint.Scope.Variable, TrackedResult>();
-      const successes = new Map<TSESLint.Scope.Variable, ResultAccess>();
+      const flags = new Map<
+        TSESLint.Scope.Variable,
+        ResultAccess & { flag: ResultFlag }
+      >();
       const reads: (ResultAccess & { node: TSESTree.Node })[] = [];
       const pending = [{ declaration: parent, result: trackResult(parent) }];
       const visited = new Set<TSESTree.VariableDeclarator>();
@@ -154,17 +158,25 @@ export const noUncheckedSafeParse = createRule<Options, MessageIds>({
               property.type === 'Property' &&
               ASTUtils.getPropertyName(property) === 'success',
           );
+          const issues = properties.find(
+            (property) =>
+              property.type === 'Property' &&
+              ASTUtils.getPropertyName(property) === 'issues',
+          );
           const rest = properties.find(
             (property) => property.type === 'RestElement',
           );
-          if (output && !success && !rest) {
+          if (output && !success && !issues && !rest) {
             reads.push({ node: output, at: declaration, result });
             continue;
           }
           for (const variable of variables) {
             const identifier = variable.identifiers[0];
             if (success?.type === 'Property' && success.value === identifier) {
-              successes.set(variable, { result, at: declaration });
+              flags.set(variable, { flag: 'success', result, at: declaration });
+            }
+            if (issues?.type === 'Property' && issues.value === identifier) {
+              flags.set(variable, { flag: 'issues', result, at: declaration });
             }
             if (rest?.argument === identifier) {
               results.set(variable, trackResult(declaration, result));
@@ -193,6 +205,11 @@ export const noUncheckedSafeParse = createRule<Options, MessageIds>({
           if (isOutputAccess(member, identifier) && isMemberRead(member)) {
             reads.push({ node: member, at: member, result });
           }
+          const flag = getFlagName(member, identifier);
+          if (flag) {
+            const alias = getConstAlias(member, sourceCode);
+            if (alias) flags.set(alias, { flag, result, at: member });
+          }
           if (
             member.type === 'VariableDeclarator' &&
             member.init === identifier
@@ -215,34 +232,34 @@ export const noUncheckedSafeParse = createRule<Options, MessageIds>({
           const property = ASTUtils.getPropertyName(member);
           if (property === null || property === 'success')
             result.writes.success.push(write);
+          if (property === null || property === 'issues')
+            result.writes.issues.push(write);
           if (property === null || property === 'output')
             result.writes.output.push(write);
         }
       }
 
-      const isSuccess: SuccessCheck = (expression) => {
+      const isFlag: FlagCheck = (expression, flag) => {
         if (expression.type === 'Identifier') {
           const variable = getReferencedVariable(sourceCode, expression);
-          const access = variable && successes.get(variable);
-          return !!access && !hasWriteBefore(access, 'success');
+          const access = variable && flags.get(variable);
+          return access?.flag === flag && !hasWriteBefore(access, flag);
         }
         if (
           expression.type !== 'MemberExpression' ||
-          ASTUtils.getPropertyName(expression) !== 'success' ||
+          ASTUtils.getPropertyName(expression) !== flag ||
           expression.object.type !== 'Identifier'
         ) {
           return false;
         }
         const variable = getReferencedVariable(sourceCode, expression.object);
         const result = variable && results.get(variable);
-        return (
-          !!result && !hasWriteBefore({ result, at: expression }, 'success')
-        );
+        return !!result && !hasWriteBefore({ result, at: expression }, flag);
       };
 
       for (const read of reads) {
         if (
-          !isGuardedBySuccessCheck(read.node, isSuccess, sourceCode) ||
+          !isGuardedBySuccessCheck(read.node, isFlag, sourceCode) ||
           hasWriteBefore(read, 'output')
         ) {
           report(read.node);
@@ -286,7 +303,11 @@ function trackResult(
   declaration: TSESTree.VariableDeclarator,
   copiedFrom?: TrackedResult,
 ): TrackedResult {
-  return { declaration, copiedFrom, writes: { success: [], output: [] } };
+  return {
+    declaration,
+    copiedFrom,
+    writes: { success: [], issues: [], output: [] },
+  };
 }
 
 function getMemberWrite(member: TSESTree.MemberExpression) {
@@ -359,14 +380,36 @@ function isOutputAccess(
   );
 }
 
+function getFlagName(
+  node: TSESTree.Node,
+  object: TSESTree.Node,
+): ResultFlag | null {
+  if (node.type !== 'MemberExpression' || node.object !== object) return null;
+  const property = ASTUtils.getPropertyName(node);
+  return property === 'success' || property === 'issues' ? property : null;
+}
+
+/** Returns the variable in `const alias = <value>`. */
+function getConstAlias(
+  value: TSESTree.Node,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): TSESLint.Scope.Variable | undefined {
+  const declarator = value.parent;
+  return declarator?.type === 'VariableDeclarator' &&
+    declarator.init === value &&
+    declarator.id.type === 'Identifier' &&
+    declarator.parent.kind === 'const'
+    ? sourceCode.getDeclaredVariables(declarator)[0]
+    : undefined;
+}
+
 function isGuardedBySuccessCheck(
   node: TSESTree.Node,
-  isSuccess: SuccessCheck,
+  isFlag: FlagCheck,
   sourceCode: Readonly<TSESLint.SourceCode>,
 ): boolean {
-  const ifTruthy = (test: TSESTree.Node) =>
-    truthyImpliesSuccess(test, isSuccess);
-  const ifFalsy = (test: TSESTree.Node) => falsyImpliesSuccess(test, isSuccess);
+  const ifTruthy = (test: TSESTree.Node) => truthyImpliesSuccess(test, isFlag);
+  const ifFalsy = (test: TSESTree.Node) => falsyImpliesSuccess(test, isFlag);
 
   let child: TSESTree.Node = node;
 
@@ -396,7 +439,7 @@ function isGuardedBySuccessCheck(
       case 'Program':
       case 'StaticBlock':
         if (
-          hasPrecedingExitOnFailure(current.body, child, isSuccess, sourceCode)
+          hasPrecedingExitOnFailure(current.body, child, isFlag, sourceCode)
         ) {
           return true;
         }
@@ -404,10 +447,11 @@ function isGuardedBySuccessCheck(
 
       case 'SwitchCase':
         if (
+          isSuccessCase(current, isFlag, sourceCode) ||
           hasPrecedingExitOnFailure(
             current.consequent,
             child,
-            isSuccess,
+            isFlag,
             sourceCode,
           )
         ) {
@@ -427,7 +471,7 @@ function isGuardedBySuccessCheck(
 function hasPrecedingExitOnFailure(
   statements: TSESTree.Node[],
   child: TSESTree.Node,
-  isSuccess: SuccessCheck,
+  isFlag: FlagCheck,
   sourceCode: Readonly<TSESLint.SourceCode>,
 ): boolean {
   const index = statements.indexOf(child);
@@ -436,13 +480,91 @@ function hasPrecedingExitOnFailure(
     .slice(0, Math.max(index, 0))
     .some(
       (statement) =>
-        statement.type === 'IfStatement' &&
-        ((alwaysExits(statement.consequent, sourceCode) &&
-          falsyImpliesSuccess(statement.test, isSuccess)) ||
-          (statement.alternate !== null &&
-            alwaysExits(statement.alternate, sourceCode) &&
-            truthyImpliesSuccess(statement.test, isSuccess))),
+        (statement.type === 'ExpressionStatement' &&
+          isSuccessAssertion(statement.expression, isFlag, sourceCode)) ||
+        (statement.type === 'IfStatement' &&
+          ((alwaysExits(statement.consequent, sourceCode) &&
+            falsyImpliesSuccess(statement.test, isFlag)) ||
+            (statement.alternate !== null &&
+              alwaysExits(statement.alternate, sourceCode) &&
+              truthyImpliesSuccess(statement.test, isFlag)))),
     );
+}
+
+// Matches `case true` in `switch (result.success)`, and `default` when another
+// case handles `false`. Falling through from an earlier case is not a guard.
+function isSuccessCase(
+  switchCase: TSESTree.SwitchCase,
+  isFlag: FlagCheck,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): boolean {
+  const { cases, discriminant } = switchCase.parent;
+  if (!isFlag(discriminant, 'success')) return false;
+
+  const previous = cases[cases.indexOf(switchCase) - 1];
+  const last = previous?.consequent.at(-1);
+  if (previous && !(last && alwaysExits(last, sourceCode))) return false;
+
+  return switchCase.test
+    ? isBooleanLiteral(switchCase.test, true)
+    : cases.some(({ test }) => test !== null && isBooleanLiteral(test, false));
+}
+
+function isBooleanLiteral(node: TSESTree.Node, value: boolean): boolean {
+  return node.type === 'Literal' && node.value === value;
+}
+
+const ASSERT_MODULES = new Set([
+  'assert',
+  'assert/strict',
+  'node:assert',
+  'node:assert/strict',
+]);
+const CALLABLE_ASSERT_EXPORTS = new Set(['default', 'ok', 'strict']);
+
+// Matches `assert(result.success)` and `assert.ok(result.success)` for the
+// Node.js assert module, which throws when the value is falsy.
+function isSuccessAssertion(
+  expression: TSESTree.Expression,
+  isFlag: FlagCheck,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): boolean {
+  if (expression.type !== 'CallExpression' || expression.optional) return false;
+  const { callee } = expression;
+  const [argument] = expression.arguments;
+  if (!argument || !truthyImpliesSuccess(argument, isFlag)) return false;
+
+  const isOkMember =
+    callee.type === 'MemberExpression' &&
+    !callee.optional &&
+    ASTUtils.getPropertyName(callee) === 'ok';
+  const binding = isOkMember ? callee.object : callee;
+  if (binding.type !== 'Identifier') return false;
+
+  const definition = getReferencedVariable(sourceCode, binding)?.defs[0];
+  if (
+    definition?.type !== 'ImportBinding' ||
+    definition.parent.type !== 'ImportDeclaration' ||
+    definition.parent.importKind === 'type' ||
+    !ASSERT_MODULES.has(definition.parent.source.value)
+  ) {
+    return false;
+  }
+
+  switch (definition.node.type) {
+    case 'ImportDefaultSpecifier':
+      return true;
+    case 'ImportNamespaceSpecifier':
+      return isOkMember;
+    case 'ImportSpecifier': {
+      const { imported } = definition.node;
+      return CALLABLE_ASSERT_EXPORTS.has(
+        imported.type === 'Identifier' ? imported.name : imported.value,
+      );
+    }
+    default:
+      return false;
+  }
 }
 
 function alwaysExits(
@@ -499,51 +621,49 @@ function isNodeProcessExit(
 }
 
 // Whether `test` being truthy guarantees `result.success`.
-function truthyImpliesSuccess(
-  test: TSESTree.Node,
-  isSuccess: SuccessCheck,
-): boolean {
+function truthyImpliesSuccess(test: TSESTree.Node, isFlag: FlagCheck): boolean {
   switch (test.type) {
     case 'Identifier':
     case 'MemberExpression':
-      return isSuccess(test);
+      return isFlag(test, 'success');
     case 'UnaryExpression':
       return (
-        test.operator === '!' && falsyImpliesSuccess(test.argument, isSuccess)
+        test.operator === '!' && falsyImpliesSuccess(test.argument, isFlag)
       );
     case 'BinaryExpression':
-      return getSuccessComparison(test, isSuccess) === true;
+      return getSuccessComparison(test, isFlag) === true;
     case 'LogicalExpression':
       return test.operator === '&&'
-        ? truthyImpliesSuccess(test.left, isSuccess) ||
-            truthyImpliesSuccess(test.right, isSuccess)
+        ? truthyImpliesSuccess(test.left, isFlag) ||
+            truthyImpliesSuccess(test.right, isFlag)
         : test.operator === '||' &&
-            truthyImpliesSuccess(test.left, isSuccess) &&
-            truthyImpliesSuccess(test.right, isSuccess);
+            truthyImpliesSuccess(test.left, isFlag) &&
+            truthyImpliesSuccess(test.right, isFlag);
     default:
       return false;
   }
 }
 
 // Whether `test` being falsy guarantees `result.success`.
-function falsyImpliesSuccess(
-  test: TSESTree.Node,
-  isSuccess: SuccessCheck,
-): boolean {
+function falsyImpliesSuccess(test: TSESTree.Node, isFlag: FlagCheck): boolean {
   switch (test.type) {
+    // `issues` is only undefined when validation succeeded.
+    case 'Identifier':
+    case 'MemberExpression':
+      return isFlag(test, 'issues');
     case 'UnaryExpression':
       return (
-        test.operator === '!' && truthyImpliesSuccess(test.argument, isSuccess)
+        test.operator === '!' && truthyImpliesSuccess(test.argument, isFlag)
       );
     case 'BinaryExpression':
-      return getSuccessComparison(test, isSuccess) === false;
+      return getSuccessComparison(test, isFlag) === false;
     case 'LogicalExpression':
       return test.operator === '||'
-        ? falsyImpliesSuccess(test.left, isSuccess) ||
-            falsyImpliesSuccess(test.right, isSuccess)
+        ? falsyImpliesSuccess(test.left, isFlag) ||
+            falsyImpliesSuccess(test.right, isFlag)
         : test.operator === '&&' &&
-            falsyImpliesSuccess(test.left, isSuccess) &&
-            falsyImpliesSuccess(test.right, isSuccess);
+            falsyImpliesSuccess(test.left, isFlag) &&
+            falsyImpliesSuccess(test.right, isFlag);
     default:
       return false;
   }
@@ -556,14 +676,14 @@ function falsyImpliesSuccess(
  */
 function getSuccessComparison(
   test: TSESTree.BinaryExpression,
-  isSuccess: SuccessCheck,
+  isFlag: FlagCheck,
 ): boolean | null {
-  const [access, literal] = isSuccess(test.left)
+  const [access, literal] = isFlag(test.left, 'success')
     ? [test.left, test.right]
     : [test.right, test.left];
 
   if (
-    !isSuccess(access) ||
+    !isFlag(access, 'success') ||
     literal.type !== 'Literal' ||
     typeof literal.value !== 'boolean'
   ) {
@@ -582,4 +702,4 @@ function getSuccessComparison(
   }
 }
 
-type SuccessCheck = (node: TSESTree.Node) => boolean;
+type FlagCheck = (node: TSESTree.Node, flag: ResultFlag) => boolean;

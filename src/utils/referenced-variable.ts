@@ -24,3 +24,16 @@ export function getReferencedVariable(
   }
   return references.get(identifier);
 }
+
+/** Whether an identifier refers to the runtime global rather than a local binding. */
+export function isGlobalReference(
+  sourceCode: Readonly<TSESLint.SourceCode>,
+  node: TSESTree.Node,
+  name: string,
+): boolean {
+  return (
+    node.type === 'Identifier' &&
+    node.name === name &&
+    !getReferencedVariable(sourceCode, node)?.defs.length
+  );
+}

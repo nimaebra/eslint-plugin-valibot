@@ -1,3 +1,5 @@
+import type { TSESLint, TSESTree } from '@typescript-eslint/utils';
+
 import {
   collectValibotImports,
   createEmptyValibotImports,
@@ -5,7 +7,8 @@ import {
 } from '../utils/collect-valibot-imports';
 import { createRule } from '../utils/create-rule';
 import { isValibotCall } from '../utils/is-valibot-call';
-import { unwrapTypeExpression } from '../utils/unwrap-type-expression';
+import { resolveLocalInitializer } from '../utils/local-initializer';
+import { isGlobalReference } from '../utils/referenced-variable';
 
 export const noStatefulRegex = createRule<[], 'statefulRegex'>({
   name: 'no-stateful-regex',
@@ -13,7 +16,7 @@ export const noStatefulRegex = createRule<[], 'statefulRegex'>({
     type: 'problem',
     docs: {
       description:
-        'Disallow global and sticky regex literals in Valibot regex() actions.',
+        'Disallow global and sticky regexes in Valibot regex() actions.',
     },
     schema: [],
     messages: {
@@ -31,16 +34,38 @@ export const noStatefulRegex = createRule<[], 'statefulRegex'>({
       },
       CallExpression(node) {
         if (!hasValibotImports(imports)) return;
-        const pattern = unwrapTypeExpression(node.arguments[0]);
-        if (
-          pattern?.type === 'Literal' &&
-          'regex' in pattern &&
-          /[gy]/.test(pattern.regex.flags) &&
-          isValibotCall(node, imports, 'regex')
-        ) {
+        if (!isValibotCall(node, imports, 'regex')) return;
+        const [pattern] = node.arguments;
+        const flags = getRegexFlags(pattern, context.sourceCode);
+        if (flags && /[gy]/.test(flags)) {
           context.report({ node: pattern, messageId: 'statefulRegex' });
         }
       },
     };
   },
 });
+
+function getRegexFlags(
+  node: TSESTree.Node | undefined,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): string | undefined {
+  const pattern = resolveLocalInitializer(node, sourceCode);
+  if (pattern?.type === 'Literal' && 'regex' in pattern) {
+    return pattern.regex.flags;
+  }
+  if (
+    (pattern?.type !== 'NewExpression' && pattern?.type !== 'CallExpression') ||
+    !isGlobalReference(sourceCode, pattern.callee, 'RegExp') ||
+    pattern.arguments.some((argument) => argument.type === 'SpreadElement')
+  ) {
+    return undefined;
+  }
+
+  const [source, flagsArgument] = pattern.arguments;
+  // `new RegExp(regex)` keeps the flags of the regex it copies.
+  if (!flagsArgument) return getRegexFlags(source, sourceCode);
+  const flags = resolveLocalInitializer(flagsArgument, sourceCode);
+  return flags?.type === 'Literal' && typeof flags.value === 'string'
+    ? flags.value
+    : undefined;
+}
