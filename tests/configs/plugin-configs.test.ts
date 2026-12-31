@@ -78,6 +78,7 @@ describe('plugin config exports', () => {
     'no-duplicate-schema-options',
     'no-empty-custom-schema',
     'no-invalid-variant-option',
+    'no-piped-entries-spread',
     'no-raw-check-without-add-issue',
     'no-stateful-regex',
     'no-uncalled-valibot-api',

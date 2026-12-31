@@ -6,27 +6,15 @@ import {
   createEmptyValibotImports,
   hasValibotImports,
 } from '../utils/collect-valibot-imports';
-import { getValibotCallName } from '../utils/is-valibot-call';
+import {
+  getValibotCallName,
+  getValibotCallVariant,
+} from '../utils/is-valibot-call';
 import { resolveLocalInitializer } from '../utils/local-initializer';
-
-const reshapeMethods = new Set([
-  'pick',
-  'omit',
-  'partial',
-  'partialAsync',
-  'required',
-  'requiredAsync',
-]);
-const objectConstructors = new Set([
-  'object',
-  'objectAsync',
-  'looseObject',
-  'looseObjectAsync',
-  'strictObject',
-  'strictObjectAsync',
-  'objectWithRest',
-  'objectWithRestAsync',
-]);
+import {
+  OBJECT_RESHAPE_NAMES,
+  OBJECT_SCHEMA_NAMES,
+} from '../utils/object-schema-names';
 
 export const noObjectReshapeAfterPipe = createRule<[], 'reshapeBeforePipe'>({
   name: 'no-object-reshape-after-pipe',
@@ -53,8 +41,10 @@ export const noObjectReshapeAfterPipe = createRule<[], 'reshapeBeforePipe'>({
       },
       CallExpression(node) {
         if (!hasValibotImports(imports)) return;
+        const reshapeVariant = getValibotCallVariant(node, imports);
+        if (!reshapeVariant || !OBJECT_RESHAPE_NAMES.has(reshapeVariant.name))
+          return;
         const reshape = getValibotCallName(node, imports);
-        if (!reshape || !reshapeMethods.has(reshape)) return;
 
         const [schema] = node.arguments;
         if (!schema) return;
@@ -66,17 +56,13 @@ export const noObjectReshapeAfterPipe = createRule<[], 'reshapeBeforePipe'>({
         const visited = new Set<TSESTree.CallExpression>();
         while (current?.type === 'CallExpression' && !visited.has(current)) {
           visited.add(current);
-          const name = getValibotCallName(current, imports);
+          const name = getValibotCallVariant(current, imports)?.name;
           if (!name) return;
-          if (
-            name === 'pipe' ||
-            name === 'pipeAsync' ||
-            reshapeMethods.has(name)
-          ) {
+          if (name === 'pipe' || OBJECT_RESHAPE_NAMES.has(name)) {
             current = resolveLocalInitializer(current.arguments[0], sourceCode);
             continue;
           }
-          if (objectConstructors.has(name)) {
+          if (OBJECT_SCHEMA_NAMES.has(name)) {
             context.report({
               node: schema,
               messageId: 'reshapeBeforePipe',

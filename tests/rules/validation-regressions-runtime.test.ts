@@ -12,6 +12,7 @@ import {
   noEmptyCustomSchema,
   noInvalidVariantOption,
   noObjectReshapeAfterPipe,
+  noPipedEntriesSpread,
   noRawCheckWithoutAddIssue,
   noSharedMutableDefault,
   noStatefulRegex,
@@ -33,6 +34,7 @@ const config: Linter.Config[] = [
           'no-empty-custom-schema': noEmptyCustomSchema as never,
           'no-invalid-variant-option': noInvalidVariantOption as never,
           'no-object-reshape-after-pipe': noObjectReshapeAfterPipe as never,
+          'no-piped-entries-spread': noPipedEntriesSpread as never,
           'no-raw-check-without-add-issue': noRawCheckWithoutAddIssue as never,
           'no-shared-mutable-default': noSharedMutableDefault as never,
           'no-stateful-regex': noStatefulRegex as never,
@@ -49,6 +51,7 @@ const config: Linter.Config[] = [
       'valibot/no-empty-custom-schema': 'error',
       'valibot/no-invalid-variant-option': 'error',
       'valibot/no-object-reshape-after-pipe': 'error',
+      'valibot/no-piped-entries-spread': 'error',
       'valibot/no-raw-check-without-add-issue': 'error',
       'valibot/no-shared-mutable-default': 'error',
       'valibot/no-stateful-regex': 'error',
@@ -318,6 +321,30 @@ describe('runtime behavior behind validation rules', () => {
         ${inputs}.some((input) => v.safeParse(schema, input).success);
       `),
     ).toEqual({ reports: ['conflictingPipeActions'], result: false });
+  });
+
+  it.each([
+    'v.object({ ...Account.entries })',
+    'v.strictObject(Account.entries)',
+    'v.object(v.entriesFromObjects([Account, Other]))',
+  ])('catches piped checks lost by reusing entries: %s', (schema) => {
+    const setup = `
+      const Base = v.object({ name: v.string() });
+      const Other = v.object({});
+      const Account = v.pipe(Base, v.check((data) => data.name !== 'root'));
+      const input = { name: 'root' };
+    `;
+    expect(
+      lintAndRun(`${setup}
+        [Account, ${schema}].map((s) => v.safeParse(s, input).success).join();
+      `),
+    ).toEqual({ reports: ['droppedAction'], result: 'false,true' });
+    expect(
+      lintAndRun(`${setup}
+        const schema = v.pipe(v.object({ ...Base.entries }), v.check((data) => data.name !== 'root'));
+        v.safeParse(schema, input).success;
+      `),
+    ).toEqual({ reports: [], result: false });
   });
 
   it('defines issues exactly when safeParse() fails', () => {
