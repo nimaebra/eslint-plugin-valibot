@@ -1,5 +1,24 @@
 # eslint-plugin-valibot
 
+## 1.9.0
+
+### Minor Changes
+
+- 3e726c9: Add the opt-in `no-piped-entries-spread` rule. It reports object schemas that reuse the `entries` of a piped object, for example `v.object({ ...Piped.entries })`, because the checks and transformations in the pipe are silently dropped. The rule is also enabled in `all`.
+- a21cc79: Support preset names in `extends`, for example `extends: ['valibot/recommended']` with ESLint's `defineConfig()`.
+
+  Fix the `Cannot redefine plugin "valibot"` error when a config combines a preset with its own `plugins: { valibot }` entry. Make the exported plugin and preset types assignable to ESLint's types, so TypeScript config files pass type checking, including with `noUncheckedIndexedAccess`.
+
+- a0ee236: Accept more guards in `no-unchecked-safe-parse`: checks on `result.issues`, `switch (result.success)`, `const` aliases of `result.success`, and `assert(result.success)` from Node.js.
+
+  Report more pipes that reject every input in `no-conflicting-pipe-actions`: limits in local `const` variables, bigint and date bounds, word counts with the same locale, and exact constraints combined with their negation, such as `length(2)` with `notLength(2)`. This rule is in `recommended`, so these pipes can produce new errors.
+
+  Report regexes in local `const` variables and `new RegExp()` calls in `no-stateful-regex`.
+
+### Patch Changes
+
+- dce9626: Update `@typescript-eslint/utils` to 8.79.0. If your lockfile still resolves `minimatch` 11.x below 11.0.25 or `@isaacs/nonrecursive-glob-match` below 1.1.11, update those transitive dependencies as well to resolve GHSA-p9q2-3w37-w9wr, GHSA-69rp-mmxg-f33g, and GHSA-x3pc-7mcg-p4r2.
+
 ## 1.8.0
 
 ### Minor Changes
