@@ -1,6 +1,6 @@
 {
   "name": "eslint-plugin-valibot",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "ESLint rules for safer, more maintainable Valibot usage.",
   "license": "MIT",
   "repository": {
