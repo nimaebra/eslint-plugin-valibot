@@ -13,17 +13,11 @@ import {
   isValibotCallOrAsync,
 } from '../utils/is-valibot-call';
 import { resolveLocalInitializer } from '../utils/local-initializer';
+import { OBJECT_SCHEMA_NAMES } from '../utils/object-schema-names';
 import { unwrapTypeExpression } from '../utils/unwrap-type-expression';
 
 type Options = [];
 type MessageIds = 'missingDiscriminatorKey' | 'invalidVariantOption';
-
-const OBJECT_SCHEMA_NAMES = new Set([
-  'object',
-  'strictObject',
-  'looseObject',
-  'objectWithRest',
-]);
 
 const PASSTHROUGH_OR_OBJECT_PRODUCING = new Set([
   ...OBJECT_SCHEMA_NAMES,

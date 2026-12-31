@@ -3,6 +3,7 @@ export {
   noDuplicateSchemaOptions,
   noEmptyCustomSchema,
   noInvalidVariantOption,
+  noPipedEntriesSpread,
   noRawCheckWithoutAddIssue,
   noStatefulRegex,
   noUncalledValibotApi,

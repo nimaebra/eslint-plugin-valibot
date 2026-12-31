@@ -91,6 +91,7 @@ Includes:
 - `valibot/no-length-check-before-trim`: `error`
 - `valibot/no-loose-object`: `error`
 - `valibot/no-object-reshape-after-pipe`: `error`
+- `valibot/no-piped-entries-spread`: `error`
 - `valibot/no-raw-check-without-add-issue`: `error`
 - `valibot/no-recreated-schemas`: `error`
 - `valibot/no-redundant-schema-wrappers`: `error`
