@@ -1,12 +1,12 @@
 # valibot/no-stateful-regex
 
-📝 Disallow global and sticky regex literals in Valibot regex() actions.
+📝 Disallow global and sticky regexes in Valibot regex() actions.
 
 <!-- end auto-generated rule header -->
 
 Global (`g`) and sticky (`y`) regexes retain their `lastIndex` between matches. Valibot reuses the regex supplied to a `regex()` action, so the same input can pass on one parse and fail on the next.
 
-The rule reports inline regex literals. Choose flags that preserve the pattern's intended matching behavior. Enable the rule by ID or with the `all` preset.
+The rule reports regex literals and `new RegExp()` calls with static flags, written inline or in a local `const`. Choose flags that preserve the pattern's intended matching behavior. Enable the rule by ID or with the `all` preset.
 
 ## Incorrect
 

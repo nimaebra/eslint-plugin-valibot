@@ -22,6 +22,12 @@ The rule recognizes these guards:
 - `result.success ? result.output : fallback`
 - `result.success && result.output`
 - comparisons such as `result.success === true` or `result.success === false`
+- the same checks on `result.issues`, which is only undefined after successful validation, such as `if (result.issues) return;`
+- `case true` in `switch (result.success)`, or `default` when another case handles `false`. A case that falls through from an earlier one is not a guard.
+- a `const` alias, such as `const ok = result.success`
+- `assert(result.success)` and `assert.ok(result.success)`, when `assert` is imported from `node:assert` or `assert`
+
+`result.typed` is not a guard, because typed output can still have failed a check. The rule also does not recognize test assertions such as `expect(result.success).toBe(true)`. Use `assert()` in tests, or [turn the rule off for test files](#test-files).
 
 Results are tracked through bindings that are not reassigned, including stable `let` bindings and aliases. Static bracket properties such as `result['output']` and `result['success']` work like dot properties. Destructuring `output` without `success` is reported; when both are destructured, reads of the output binding must be guarded by the corresponding success binding.
 
@@ -52,6 +58,15 @@ if (!result.success) {
 }
 
 save(result.output);
+```
+
+## Test Files
+
+```js
+export default defineConfig(...valibot.flatConfigs.recommended, {
+  files: ['**/*.test.ts'],
+  rules: { 'valibot/no-unchecked-safe-parse': 'off' },
+});
 ```
 
 <!-- end auto-generated rule options -->

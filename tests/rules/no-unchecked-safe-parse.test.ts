@@ -17,6 +17,27 @@ const error = (name = 'safeParse') => ({
 
 ruleTester.run('no-unchecked-safe-parse', noUncheckedSafeParse as never, {
   valid: [
+    ...[
+      'if (result.issues) throw new Error(); save(result.output);',
+      'if (!result.issues) save(result.output);',
+      'if (result.issues || skip) { log(); } else { save(result.output); }',
+      'const { issues, output } = result; if (issues) throw issues; save(output);',
+      'const ok = result.success; if (!ok) throw new Error(); save(result.output);',
+      'const failed = result.issues; if (!failed) save(result.output);',
+      'switch (result.success) { case true: save(result.output); }',
+      'switch (result.success) { case false: log(); break; case true: save(result.output); }',
+      'switch (result.success) { case false: throw new Error(); default: save(result.output); }',
+    ].map((code) => `${NS}const result = v.safeParse(Schema, input); ${code}`),
+    ...[
+      ["import assert from 'node:assert';", 'assert(result.success)'],
+      ["import assert from 'assert/strict';", 'assert.ok(result.success)'],
+      ["import * as assert from 'node:assert';", 'assert.ok(result.success)'],
+      ["import { ok } from 'node:assert';", "ok(result.success, 'Invalid')"],
+      ["import { strict as check } from 'assert';", 'check(!result.issues)'],
+    ].map(
+      ([header, check]) =>
+        `${header} ${NS}const result = v.safeParse(Schema, input); ${check}; save(result.output);`,
+    ),
     `${NS}v.parser(Schema)(input).output; (await v.parserAsync(Schema)(input)).output;`,
     `${NS}v.parse(Schema, input).output; v.assert(Schema, input);`,
     {
@@ -168,6 +189,44 @@ console.log(result.output);`,
     },
   ],
   invalid: [
+    ...[
+      'if (result.issues) save(result.output);',
+      'if (!result.issues) throw new Error(); save(result.output);',
+      'if (result.issues) { log(); } save(result.output);',
+      'result.issues = undefined; if (!result.issues) save(result.output);',
+      'if (result.typed) save(result.output);',
+      'let ok = result.success; ok = true; if (ok) save(result.output);',
+      'const ok = other.success; if (ok) save(result.output);',
+      'result.success = true; const ok = result.success; if (ok) save(result.output);',
+      'switch (result.success) { case false: save(result.output); }',
+      'switch (result.success) { case false: log(); case true: save(result.output); }',
+      'switch (result.success) { case false: case true: save(result.output); }',
+      'switch (result.success) { default: save(result.output); }',
+      'switch (mode) { case true: save(result.output); }',
+      'switch (result.success) { case false: return_(); } save(result.output);',
+      'assert(result.success); save(result.output);',
+      'console.assert(result.success); save(result.output);',
+      'expect(result.success).toBe(true); save(result.output);',
+    ].map((code) => ({
+      code: `${NS}const result = v.safeParse(Schema, input); ${code}`,
+      errors: [error()],
+    })),
+    ...[
+      ["import assert from 'node:assert';", 'assert(result.issues)'],
+      ["import assert from 'node:assert';", 'assert()'],
+      ["import assert from 'node:assert';", 'assert.equal(result.success)'],
+      ["import assert from 'node:assert';", 'assert?.(result.success)'],
+      ["import * as assert from 'node:assert';", 'assert(result.success)'],
+      ["import { equal } from 'node:assert';", 'equal(result.success)'],
+      ["import assert from './assert';", 'assert(result.success)'],
+      [
+        "import assert from 'node:assert';",
+        'check(() => assert(result.success))',
+      ],
+    ].map(([header, check]) => ({
+      code: `${header} ${NS}const result = v.safeParse(Schema, input); ${check}; save(result.output);`,
+      errors: [error()],
+    })),
     {
       code: `${NS}save(v.safeParser(Schema)(input).output);`,
       errors: [error('safeParser(…)')],
