@@ -57,6 +57,7 @@ export type {
   FlatPluginShape,
   LegacyConfig,
   LegacyConfigMap,
+  PluginConfigMap,
   PresetName,
   RulesConfig,
   RuleEntry,
