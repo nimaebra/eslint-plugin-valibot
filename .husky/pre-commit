@@ -1,1 +1,2 @@
 pnpm branch:check
+pnpm exec lint-staged

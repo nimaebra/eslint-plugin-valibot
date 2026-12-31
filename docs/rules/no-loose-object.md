@@ -1,6 +1,6 @@
 # valibot/no-loose-object
 
-📝 Disallow disallowed Valibot object schema constructors such as looseObject().
+📝 Disallow loose Valibot object schema constructors such as looseObject().
 
 ⚠️ This rule _warns_ in the 🔒 `strict` config.
 

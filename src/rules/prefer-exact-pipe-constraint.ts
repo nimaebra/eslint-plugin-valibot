@@ -71,7 +71,12 @@ export const preferExactPipeConstraint = createRule<[], 'preferExact'>({
           context.report({
             node: second.node,
             messageId: 'preferExact',
-            data: { ...constraint, value: String(value) },
+            data: {
+              min: constraint.min,
+              max: constraint.max,
+              exact: constraint.exact,
+              value: String(value),
+            },
           });
         }
       },
