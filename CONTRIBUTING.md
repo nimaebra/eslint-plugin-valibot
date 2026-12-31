@@ -17,7 +17,7 @@ pnpm check
 
 Use the pnpm version pinned in `package.json`. Updating this repository does not update consumers' Node.js installations; consumers should install current security patches for their Node.js release line.
 
-To validate branches and commit messages locally, enable Husky after installing dependencies:
+To validate branches and commit messages and to lint and format staged files on each commit, enable Husky after installing dependencies:
 
 ```sh
 pnpm hooks:install
@@ -103,7 +103,7 @@ For a different PR base, run `pnpm branch:check` and `pnpm commitlint --from <re
 printf '%s\n' 'fix(imports): resolve aliased Valibot calls' | pnpm commitlint
 ```
 
-Husky checks the branch before committing and runs Commitlint on the commit message. The **Git conventions** workflow checks the source branch, PR title, and commit range introduced by the PR using the same installed packages. It runs again when the PR title is edited or new commits are pushed. It uses PR metadata, including for fork contributions, and does not recheck historical commits already in the target branch.
+Before each commit, Husky checks the branch and runs [lint-staged](https://github.com/lint-staged/lint-staged), which applies ESLint and Prettier to staged files. It then runs Commitlint on the commit message. The **Git conventions** workflow checks the source branch, PR title, and commit range introduced by the PR using the same installed packages. It runs again when the PR title is edited or new commits are pushed. It uses PR metadata, including for fork contributions, and does not recheck historical commits already in the target branch.
 
 To enforce this before merging, maintainers can require the **conventions** status check in the `main` branch ruleset. Workflow files alone do not configure repository branch protection.
 
@@ -143,7 +143,7 @@ Run these from the package root.
 | `pnpm conventions:check`                      | Check branch names and commits introduced since `origin/main` |
 | `pnpm branch:check`                           | Validate the current branch with validate-branch-name         |
 | `pnpm commitlint`                             | Validate a commit message from standard input                 |
-| `pnpm hooks:install`                          | Enable Husky branch and commit validation in this clone       |
+| `pnpm hooks:install`                          | Enable the Husky commit hooks in this clone                   |
 | `pnpm knip`                                   | Check for unused files, exports, and dependencies             |
 | `pnpm security:audit`                         | Audit all dependencies, including development tools           |
 | `pnpm smoke:pack -- --valibot-version latest` | Validate the published package shape in a temporary install   |
@@ -154,20 +154,20 @@ The package smoke test checks ESM imports, CommonJS loading, type declarations, 
 
 When adding a new rule:
 
-1. Scaffold the basic files if helpful:
+1. Scaffold the rule:
 
    ```sh
    pnpm create:rule my-new-rule
    ```
 
-   Use a lowercase kebab-case name starting with a letter. The generator checks all three target files before writing and refuses to overwrite existing source, tests, or docs.
+   Use a lowercase kebab-case name starting with a letter. The generator creates the source, test, and docs files, and refuses to overwrite existing ones. It also exports the rule from [src/rules/index.ts](src/rules/index.ts) and [src/index.ts](src/index.ts), and registers it in [src/rules/registry.ts](src/rules/registry.ts) as opt-in.
 
-2. Implement the rule in [src/rules](src/rules).
-3. Export it from [src/rules/index.ts](src/rules/index.ts).
-4. Register it in [src/rules/registry.ts](src/rules/registry.ts) and decide which presets should include it.
-   Root named exports are maintained separately in [src/index.ts](src/index.ts); add one there if the rule should be importable directly from the package.
-5. Add or update the rule documentation in [docs/rules](docs/rules).
-6. Add rule tests in [tests/rules](tests/rules).
+2. Implement the rule in [src/rules](src/rules) and replace every TODO.
+3. Decide in the registry which presets should include the rule. Adding a rule to an existing preset can break users' lint runs, so new rules normally stay opt-in.
+4. Add rule tests in [tests/rules](tests/rules).
+5. Complete the page in [docs/rules](docs/rules). `pnpm docs:check` requires the sections Why, Incorrect, Correct, Autofix or Suggestions, and Further Reading, in that order.
+
+`pnpm lint` also checks rule metadata, messages, and tests with [eslint-plugin-eslint-plugin](https://github.com/eslint-community/eslint-plugin-eslint-plugin).
 
 For a focused test run while iterating on one rule:
 

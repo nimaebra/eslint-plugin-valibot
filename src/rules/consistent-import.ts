@@ -35,10 +35,12 @@ export const consistentImport = createRule<Options, MessageIds>({
         properties: {
           namespaceAlias: {
             type: 'string',
+            description: 'The required alias when style is namespace.',
             minLength: 1,
           },
           style: {
             type: 'string',
+            description: 'The required Valibot import style.',
             enum: [...STYLES],
           },
         },

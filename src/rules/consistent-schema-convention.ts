@@ -71,29 +71,41 @@ export const consistentSchemaConvention = createRule<Options, MessageIds>({
         properties: {
           allowDataSuffix: {
             type: 'boolean',
+            description:
+              'Whether aliases may use the data suffix instead of the input or output suffix.',
           },
           convention: {
             type: 'string',
+            description: 'The naming convention to enforce.',
             enum: [...CONVENTIONS],
           },
           dataSuffix: {
             type: 'string',
+            description:
+              'The shared suffix accepted when allowDataSuffix is true.',
             minLength: 1,
           },
           inputSuffix: {
             type: 'string',
+            description:
+              'The suffix for InferInput aliases when convention is suffix.',
             minLength: 1,
           },
           outputSuffix: {
             type: 'string',
+            description:
+              'The suffix for InferOutput aliases when convention is suffix.',
             minLength: 1,
           },
           schemaSuffix: {
             type: 'string',
+            description: 'The suffix for schemas when convention is suffix.',
             minLength: 1,
           },
           scope: {
             type: 'string',
+            description:
+              'Whether to check only exported names or every matching binding.',
             enum: [...SCOPES],
           },
         },

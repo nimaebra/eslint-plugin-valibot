@@ -17,6 +17,11 @@ const tempDirs: string[] = [];
 const generatorPath = fileURLToPath(
   new URL('../../scripts/generate-rule.ts', import.meta.url),
 );
+const registeredFiles = [
+  'src/index.ts',
+  'src/rules/index.ts',
+  'src/rules/registry.ts',
+];
 const tsxLoaderUrl = import.meta.resolve('tsx/esm');
 
 afterEach(async () => {
@@ -24,6 +29,18 @@ afterEach(async () => {
     tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
   );
 });
+
+function repositoryFile(file: string) {
+  return fileURLToPath(new URL(`../../${file}`, import.meta.url));
+}
+
+async function expectUnregistered(rootDir: string) {
+  for (const file of registeredFiles) {
+    expect(await readFile(path.join(rootDir, file), 'utf8'), file).toBe(
+      await readFile(repositoryFile(file), 'utf8'),
+    );
+  }
+}
 
 async function createFixture() {
   const rootDir = await mkdtemp(
@@ -34,6 +51,10 @@ async function createFixture() {
   await writeFile(path.join(rootDir, 'package.json'), '{"type":"module"}');
   const scriptPath = path.join(rootDir, 'scripts/generate-rule.ts');
   await copyFile(generatorPath, scriptPath);
+  await mkdir(path.join(rootDir, 'src/rules'), { recursive: true });
+  for (const file of registeredFiles) {
+    await copyFile(repositoryFile(file), path.join(rootDir, file));
+  }
 
   return {
     rootDir,
@@ -56,7 +77,7 @@ async function createFixture() {
 }
 
 describe('rule generator', () => {
-  it('creates source, tests, and docs and explains the registry step', async () => {
+  it('creates source, tests, and docs and registers the rule as opt-in', async () => {
     const fixture = await createFixture();
     const result = fixture.run('no-example-schema');
 
@@ -80,6 +101,37 @@ describe('rule generator', () => {
       ),
     ).toContain('<!-- end auto-generated rule options -->');
     expect(result.stdout).toContain('src/rules/registry.ts');
+    const [entry, barrel, registry] = await Promise.all(
+      registeredFiles.map((file) =>
+        readFile(path.join(fixture.rootDir, file), 'utf8'),
+      ),
+    );
+    expect(entry).toContain('  noExampleSchema,\n');
+    expect(barrel).toContain('  noExampleSchema,\n');
+    for (const content of [barrel, registry]) {
+      expect(content).toContain(
+        "import { noExampleSchema } from './no-example-schema';\n",
+      );
+    }
+    expect(registry).toContain(
+      "    name: 'no-example-schema',\n    rule: noExampleSchema,\n    configs: {},\n",
+    );
+  });
+
+  it('writes nothing when a file cannot be registered', async () => {
+    const fixture = await createFixture();
+    await writeFile(path.join(fixture.rootDir, 'src/index.ts'), 'export {};');
+    const barrelPath = path.join(fixture.rootDir, 'src/rules/index.ts');
+    const barrel = await readFile(barrelPath, 'utf8');
+
+    const result = fixture.run('no-example-schema');
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Could not find where to register');
+    expect(await readFile(barrelPath, 'utf8')).toBe(barrel);
+    await expect(
+      readFile(path.join(fixture.rootDir, 'src/rules/no-example-schema.ts')),
+    ).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it.each(['src/rules', 'tests/rules', 'docs/rules'])(
@@ -117,6 +169,7 @@ describe('rule generator', () => {
           });
         }
       }
+      await expectUnregistered(fixture.rootDir);
     },
   );
 
@@ -135,8 +188,6 @@ describe('rule generator', () => {
 
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('Provide a kebab-case rule name');
-    await expect(
-      readFile(path.join(fixture.rootDir, 'src')),
-    ).rejects.toMatchObject({ code: 'ENOENT' });
+    await expectUnregistered(fixture.rootDir);
   });
 });

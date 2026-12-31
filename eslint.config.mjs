@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import js from '@eslint/js';
+import eslintPlugin from 'eslint-plugin-eslint-plugin';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -42,6 +43,15 @@ export default tseslint.config(
       globals: {
         ...globals.node,
       },
+    },
+  },
+  {
+    ...eslintPlugin.configs.recommended,
+    files: ['src/rules/*.ts', 'tests/rules/*.ts'],
+    rules: {
+      ...eslintPlugin.configs.recommended.rules,
+      // createRule() takes top-level defaultOptions and merges them itself.
+      'eslint-plugin/require-meta-default-options': 'off',
     },
   },
 );

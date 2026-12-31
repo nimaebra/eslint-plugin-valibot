@@ -122,9 +122,9 @@ See the generated [rule list](README.md#rules) for the current inventory and [co
 - `src/configs/flat/*`: flat config builders
 - `src/configs/legacy/*`: legacy config builders
 - `src/utils/*`: shared AST and type helpers
-- `scripts/generate-rule.ts`: scaffolds new rule, test, and docs files
+- `scripts/generate-rule.ts`: scaffolds new rule, test, and docs files, and registers the rule as opt-in
 - `scripts/build-configs-doc.ts`: rewrites `docs/configs.md`
-- `scripts/check-docs.ts`: verifies rule docs exist and config docs are current
+- `scripts/check-docs.ts`: verifies rule pages have the standard sections and config docs are current
 - `scripts/check-configs.ts`: verifies config exports still match the registry
 - `scripts/smoke-pack.ts`: validates packaged install behavior
 
@@ -146,6 +146,7 @@ Treat the following as hard requirements:
 
 - Use `createRule(...)` from `src/utils/create-rule.ts`
 - Keep rule metadata accurate because docs tooling depends on it
+- `eslint-plugin-eslint-plugin` checks rule metadata, messages, and tests as part of `pnpm lint`
 - Reuse shared Valibot import/call helpers instead of open-coding identifier matching
 - Short-circuit early when a file has no Valibot imports
 - Keep fixes and suggestions minimal and syntax-safe
@@ -163,6 +164,7 @@ Treat the following as hard requirements:
 - Keep changes focused and avoid unrelated refactors
 - Follow existing naming and visitor structure patterns in nearby rules
 - Preserve generated markers in docs
+- Rule pages use the sections Why, Incorrect, Correct, Autofix or Suggestions, and Further Reading, in that order; `pnpm docs:check` enforces this
 
 ### Examples And Fixtures
 
@@ -189,7 +191,7 @@ Run all commands from the package root.
 | `pnpm configs:check`                          | verify configs still match the registry         |
 | `pnpm knip`                                   | detect unused files, exports, and deps          |
 | `pnpm check`                                  | full local verification pipeline                |
-| `pnpm create:rule <name>`                     | scaffold a new rule, test, and doc              |
+| `pnpm create:rule <name>`                     | scaffold and register a new opt-in rule         |
 | `pnpm smoke:pack -- --valibot-version latest` | verify packaged install shape                   |
 | `pnpm pack:dry-run`                           | inspect the publish tarball                     |
 | `pnpm changeset`                              | create a release note for user-facing changes   |
@@ -234,7 +236,7 @@ Run:
 
 ### Adding A New Rule
 
-1. Optionally scaffold with `pnpm create:rule <rule-name>`.
+1. Optionally scaffold with `pnpm create:rule <rule-name>`. This also covers steps 3 to 5 for an opt-in rule.
 2. Implement the rule under `src/rules/<rule-name>.ts`.
 3. Export it from `src/rules/index.ts`.
 4. If the rule should be a root named export, add it to `src/index.ts` too.
@@ -290,7 +292,7 @@ GitHub Actions currently enforce:
 
 Release automation on `main` and `workflow_dispatch`:
 
-- installs pnpm from the `packageManager` field (currently 11.27.1)
+- installs pnpm from the `packageManager` field in `package.json`
 - runs `pnpm check`
 - runs smoke pack against Valibot `1.0.0` and `latest`
 - runs `pnpm pack:dry-run`
@@ -314,7 +316,7 @@ Release automation on `main` and `workflow_dispatch`:
 - Commit subjects and PR titles use `<type>[optional scope][!]: <description>`, for example `fix(no-empty-pipe): handle comments`.
 - Use lowercase scopes and the standard `@commitlint/config-conventional` rules (including a 100-character header limit). Bodies and footers follow a blank line; document breaking changes and preserve them when squashing.
 - The reserved branch names are `main`, `changeset-release/main`, and `dependabot/**`. Automation commits and PR titles still follow the same subject convention.
-- Use Commitlint, validate-branch-name, and Husky rather than custom validation scripts. Before pushing, run `pnpm conventions:check`; for a different target, run `pnpm branch:check` and `pnpm commitlint --from <ref> --to HEAD --verbose`. Do not rewrite merged history to adopt these conventions.
+- Use Commitlint, validate-branch-name, lint-staged, and Husky rather than custom validation scripts. Before pushing, run `pnpm conventions:check`; for a different target, run `pnpm branch:check` and `pnpm commitlint --from <ref> --to HEAD --verbose`. Do not rewrite merged history to adopt these conventions.
 - Use Changesets for version bumps and release notes. This package does not derive release versions from commit types.
 
 ### Implementation Workflow

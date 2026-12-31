@@ -26,7 +26,7 @@ export const noLooseObject = createRule<Options, MessageIds>({
     type: 'suggestion',
     docs: {
       description:
-        'Disallow disallowed Valibot object schema constructors such as looseObject().',
+        'Disallow loose Valibot object schema constructors such as looseObject().',
     },
     schema: [
       {
@@ -35,6 +35,7 @@ export const noLooseObject = createRule<Options, MessageIds>({
         properties: {
           allow: {
             type: 'array',
+            description: 'The object schema constructors that may be used.',
             items: {
               type: 'string',
               enum: [...OBJECT_SCHEMA_TYPES],

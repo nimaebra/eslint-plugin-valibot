@@ -1,4 +1,4 @@
-import { access, mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -47,6 +47,38 @@ for (const targetPath of [sourcePath, testPath, docPath]) {
   );
 }
 
+// Work out every registration before writing, so an unexpected file layout
+// cannot leave a half-registered rule behind.
+const barrelPath = path.join(rootDir, 'src', 'rules', 'index.ts');
+const registryPath = path.join(rootDir, 'src', 'rules', 'registry.ts');
+const entryPath = path.join(rootDir, 'src', 'index.ts');
+const importLine = `import { ${variableName} } from './${ruleName}';\n`;
+const registrations: [filePath: string, content: string][] = [
+  [
+    barrelPath,
+    await insertAfter(barrelPath, [
+      ['', importLine],
+      ["} from './registry';\n\nexport {\n", `  ${variableName},\n`],
+    ]),
+  ],
+  [
+    registryPath,
+    await insertAfter(registryPath, [
+      ["} from '../types';\n\n", importLine],
+      [
+        'export const ruleRegistry: RuleRegistryEntry[] = [\n',
+        `  {\n    name: '${ruleName}',\n    rule: ${variableName},\n    configs: {},\n  },\n`,
+      ],
+    ]),
+  ],
+  [
+    entryPath,
+    await insertAfter(entryPath, [
+      ["from './plugin';\nexport {\n", `  ${variableName},\n`],
+    ]),
+  ],
+];
+
 await mkdir(path.dirname(sourcePath), { recursive: true });
 await mkdir(path.dirname(testPath), { recursive: true });
 await mkdir(path.dirname(docPath), { recursive: true });
@@ -54,26 +86,45 @@ await mkdir(path.dirname(docPath), { recursive: true });
 await writeFile(
   sourcePath,
   [
+    'import {',
+    '  collectValibotImports,',
+    '  createEmptyValibotImports,',
+    '  hasValibotImports,',
+    "} from '../utils/collect-valibot-imports';",
     "import { createRule } from '../utils/create-rule';",
+    "import { getValibotCallName } from '../utils/is-valibot-call';",
     '',
     'type Options = [];',
-    `type MessageIds = '${variableName}';`,
+    "type MessageIds = 'unexpected';",
     '',
     `export const ${variableName} = createRule<Options, MessageIds>({`,
     `  name: '${ruleName}',`,
     '  meta: {',
-    "    type: 'suggestion',",
+    "    type: 'problem',",
     '    docs: {',
     `      description: 'TODO: describe ${ruleName}.',`,
     '    },',
     '    schema: [],',
     '    messages: {',
-    `      ${variableName}: 'TODO: add message.',`,
+    "      unexpected: 'TODO: explain what is wrong with {{name}}().',",
     '    },',
     '  },',
     '  defaultOptions: [],',
-    '  create() {',
-    '    return {};',
+    '  create(context) {',
+    '    let imports = createEmptyValibotImports();',
+    '',
+    '    return {',
+    '      Program(node) {',
+    '        imports = collectValibotImports(node, context.sourceCode);',
+    '      },',
+    '      CallExpression(node) {',
+    '        if (!hasValibotImports(imports)) return;',
+    '        const name = getValibotCallName(node, imports);',
+    "        if (name !== 'TODO') return;",
+    '',
+    "        context.report({ node, messageId: 'unexpected', data: { name } });",
+    '      },',
+    '    };',
     '  },',
     '});',
     '',
@@ -88,6 +139,8 @@ await writeFile(
     '',
     `import { ${variableName} } from '../../src/rules';`,
     '',
+    'const ns = "import * as v from \'valibot\';\\n";',
+    '',
     'const ruleTester = new RuleTester({',
     '  languageOptions: {',
     '    ecmaVersion: 2022,',
@@ -96,8 +149,14 @@ await writeFile(
     '});',
     '',
     `ruleTester.run('${ruleName}', ${variableName} as never, {`,
-    '  valid: [],',
-    '  invalid: [],',
+    '  valid: [`${ns}v.string();`],',
+    '  invalid: [',
+    '    {',
+    '      // TODO: replace with code that the rule should report.',
+    '      code: `${ns}v.TODO();`,',
+    "      errors: [{ messageId: 'unexpected', data: { name: 'TODO' } }],",
+    '    },',
+    '  ],',
     '});',
     '',
   ].join('\n'),
@@ -110,8 +169,6 @@ await writeFile(
     `# valibot/${ruleName}`,
     '',
     '<!-- end auto-generated rule header -->',
-    '',
-    `TODO: describe ${ruleName}.`,
     '',
     '## Why',
     '',
@@ -133,11 +190,19 @@ await writeFile(
     '',
     '## Autofix',
     '',
-    'No.',
+    'No. TODO: explain why there is no fix.',
+    '',
+    '## Further Reading',
+    '',
+    '- [Valibot TODO() API](https://valibot.dev/api/TODO/)',
     '',
   ].join('\n'),
   { encoding: 'utf8', flag: 'wx' },
 );
+
+for (const [filePath, content] of registrations) {
+  await writeFile(filePath, content, 'utf8');
+}
 
 process.stdout.write(
   [
@@ -145,9 +210,31 @@ process.stdout.write(
     `- ${path.relative(rootDir, sourcePath)}`,
     `- ${path.relative(rootDir, testPath)}`,
     `- ${path.relative(rootDir, docPath)}`,
-    'Next: export the rule from src/rules/index.ts, register it in src/rules/registry.ts, and decide whether to export it from src/index.ts. Complete the tests and docs, then build and run pnpm docs:build.',
+    'Registered as an opt-in rule in:',
+    ...registrations.map(
+      ([filePath]) => `- ${path.relative(rootDir, filePath)}`,
+    ),
+    'Next: replace every TODO, choose presets in src/rules/registry.ts, then run pnpm build && pnpm docs:build. pnpm docs:check fails until the rule page is complete.',
   ].join('\n'),
 );
+
+async function insertAfter(
+  filePath: string,
+  insertions: [anchor: string, text: string][],
+): Promise<string> {
+  let content = await readFile(filePath, 'utf8');
+  for (const [anchor, text] of insertions) {
+    const index = content.indexOf(anchor);
+    if (index === -1) {
+      throw new Error(
+        `Could not find where to register the rule in ${path.relative(rootDir, filePath)}`,
+      );
+    }
+    const position = index + anchor.length;
+    content = content.slice(0, position) + text + content.slice(position);
+  }
+  return content;
+}
 
 function toCamelCase(value: string): string {
   return value.replace(/-([a-z0-9])/g, (_, character: string) =>
