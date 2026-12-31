@@ -63,10 +63,14 @@ import * as v from 'valibot';
 const Schema = v.pipeAsync(v.string(), v.minLength(10), v.maxLength(5));
 ```
 
-## Further Reading
-
-- [Valibot pipe() API](https://valibot.dev/api/pipe/)
-
 ## Analysis boundaries
 
 Bounds are compared across known built-in validations that preserve the value, such as `email()` and `regex()`. Transformations, callback-based checks, unknown calls, action identifiers, and spreads end the comparison. Each uninterrupted group reports one contradiction per constraint type.
+
+## Autofix
+
+No. The rule cannot tell which of the conflicting limits is the intended one.
+
+## Further Reading
+
+- [Valibot pipe() API](https://valibot.dev/api/pipe/)

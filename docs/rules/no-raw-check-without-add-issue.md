@@ -4,6 +4,8 @@
 
 <!-- end auto-generated rule header -->
 
+## Why
+
 Valibot's `rawCheck()` and `rawCheckAsync()` ignore the callback's return value and only record validation failures when `addIssue()` is called. Returning a boolean from a `rawCheck()` callback silently accepts invalid inputs.
 
 Enable this rule by rule ID or with the `all` preset.
@@ -53,6 +55,10 @@ const Delegated = v.pipe(
 ## Scope
 
 Inspects inline function callbacks and locally resolved `const` or function declaration callbacks passed to `rawCheck()` and `rawCheckAsync()`. Callbacks that access `addIssue`, destructure with a rest element, use dynamic property access, or forward the context object to another function are allowed. External unresolved callbacks are ignored.
+
+## Autofix
+
+No. The issue message and the condition for adding it depend on the check.
 
 ## Further Reading
 

@@ -4,6 +4,8 @@
 
 <!-- end auto-generated rule header -->
 
+## Why
+
 Require handling the result of `safeParse()` and awaited `safeParseAsync()`. These APIs return success and issues instead of throwing when validation fails.
 
 The rule also checks immediate calls to functions returned by `safeParser()` and `safeParserAsync()` and calls through local `const` bindings.

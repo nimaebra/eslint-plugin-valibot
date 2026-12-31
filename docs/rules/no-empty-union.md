@@ -41,6 +41,10 @@ const EmptySchema = v.unionAsync([]);
 const Schema = v.unionAsync([v.string(), v.number()]);
 ```
 
+## Autofix
+
+No. Only you know which schemas the input may match.
+
 ## Further Reading
 
 - [Valibot union() API](https://valibot.dev/api/union/)

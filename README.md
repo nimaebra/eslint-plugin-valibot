@@ -9,7 +9,118 @@
 
 `eslint-plugin-valibot` helps catch common schema mistakes and patterns that make Valibot code harder to maintain.
 
-The plugin ships with both flat-config and legacy-config presets, plus individual rules that you can enable as needed.
+It includes presets for flat config and legacy config, and every rule can be enabled on its own.
+
+## Installation
+
+```sh
+pnpm add -D eslint eslint-plugin-valibot
+```
+
+The plugin supports `eslint@^9 || ^10` and `valibot@^1`. Valibot is an optional peer dependency, so shared ESLint config packages do not need to install it. The rules inspect source code without loading Valibot.
+
+## Quick Start
+
+Add the `recommended` preset to `eslint.config.js`:
+
+```js
+import { defineConfig } from 'eslint/config';
+import valibot from 'eslint-plugin-valibot';
+
+export default defineConfig({
+  files: ['**/*.{js,ts}'],
+  plugins: { valibot },
+  extends: ['valibot/recommended'],
+});
+```
+
+ESLint then reports mistakes such as this one:
+
+```js
+import * as v from 'valibot';
+
+const User = v.object({ name: v.string() });
+
+const result = v.safeParse(User, input);
+save(result.output); // valibot/no-unchecked-safe-parse
+```
+
+`defineConfig()` requires ESLint 9.22 or later. In earlier versions, spread the preset into the exported array:
+
+```js
+import valibot from 'eslint-plugin-valibot';
+
+export default [...valibot.flatConfigs.recommended];
+```
+
+Rules recognize Valibot imported from npm (`valibot`), from JSR (`@valibot/valibot`), and through Deno `npm:` and `jsr:` specifiers such as `jsr:@valibot/valibot@^1.5.0`.
+
+## Presets
+
+| Preset        | Use it for                                          | What it includes                                                      |
+| :------------ | :-------------------------------------------------- | :-------------------------------------------------------------------- |
+| `recommended` | Most projects. Start here.                          | Common correctness and safety problems.                               |
+| `strict`      | Teams that want tighter schemas                     | Everything in `recommended`, plus stricter schema usage checks.       |
+| `stylistic`   | Consistent naming and imports, beside either preset | Style rules only.                                                     |
+| `all`         | Trying every rule, or adopting new rules early      | Every rule as an error. New rules join this preset in minor releases. |
+
+Some rules are not in `recommended`, `strict`, or `stylistic`, including every rule added since 1.5. The rules list below shows them without a preset icon. See [docs/configs.md](docs/configs.md) for the exact contents of each preset.
+
+Combine presets and change individual rules in the same config:
+
+```js
+import { defineConfig } from 'eslint/config';
+import valibot from 'eslint-plugin-valibot';
+
+export default defineConfig(
+  {
+    files: ['**/*.{js,ts}'],
+    plugins: { valibot },
+    extends: ['valibot/strict', 'valibot/stylistic'],
+    rules: {
+      'valibot/no-piped-entries-spread': 'error',
+      'valibot/require-issue-messages': 'off',
+    },
+  },
+  {
+    // Tests often parse invalid input on purpose.
+    files: ['**/*.test.{js,ts}'],
+    rules: {
+      'valibot/no-unguarded-parse': 'off',
+      'valibot/no-unchecked-safe-parse': 'off',
+    },
+  },
+);
+```
+
+## TypeScript
+
+Add [typescript-eslint](https://typescript-eslint.io/) so ESLint can parse TypeScript. JavaScript projects do not need it.
+
+```js
+import { defineConfig } from 'eslint/config';
+import tseslint from 'typescript-eslint';
+import valibot from 'eslint-plugin-valibot';
+
+export default defineConfig(
+  tseslint.configs.recommended,
+  valibot.flatConfigs.strict,
+);
+```
+
+The `strict` preset includes `valibot/no-schema-as-type`, which only applies to TypeScript syntax. No rule requires type information.
+
+## Legacy Config
+
+ESLint 9 can still read `.eslintrc` files when `ESLINT_USE_FLAT_CONFIG=false` is set:
+
+```js
+module.exports = {
+  extends: ['plugin:valibot/recommended'],
+};
+```
+
+`plugin:valibot/strict`, `plugin:valibot/stylistic`, and `plugin:valibot/all` are also available. ESLint 10 supports only flat config.
 
 ## Rules
 
@@ -78,91 +189,6 @@ The plugin ships with both flat-config and legacy-config presets, plus individua
 <!-- prettier-ignore-end -->
 
 Every rule has its own documentation page under [docs/rules](docs/rules).
-
-## Installation
-
-```sh
-pnpm add -D eslint-plugin-valibot
-```
-
-It is designed for `eslint@^9 || ^10` and `valibot@^1`. Valibot is an optional peer dependency: shared ESLint config packages do not need to install it. The rules inspect source code without loading Valibot at runtime.
-
-Rules recognize Valibot imported from npm (`valibot`), from JSR (`@valibot/valibot`), and through Deno `npm:` and `jsr:` specifiers such as `jsr:@valibot/valibot@^1.5.0`.
-
-## Flat Config
-
-```js
-import { defineConfig } from 'eslint/config';
-import js from '@eslint/js';
-import valibot from 'eslint-plugin-valibot';
-
-export default defineConfig(
-  js.configs.recommended,
-  ...valibot.flatConfigs.recommended,
-);
-```
-
-Use `valibot.flatConfigs.strict` for the stricter preset, or append `...valibot.flatConfigs.stylistic` if you also want the naming-style rule.
-
-## Legacy Config
-
-```js
-module.exports = {
-  extends: ['plugin:valibot/recommended'],
-};
-```
-
-Available legacy presets are:
-
-- `plugin:valibot/recommended`
-- `plugin:valibot/strict`
-- `plugin:valibot/stylistic`
-
-## TypeScript Projects
-
-JavaScript consumers do not need to install `typescript-eslint`; the plugin declares its runtime utilities as dependencies.
-
-If you lint TypeScript, compose this plugin with `typescript-eslint`. The `strict` preset includes `valibot/no-schema-as-type`, which only applies to TypeScript syntax.
-
-```js
-import tseslint from 'typescript-eslint';
-import valibot from 'eslint-plugin-valibot';
-
-export default tseslint.config(
-  ...tseslint.configs.recommended,
-  ...valibot.flatConfigs.strict,
-);
-```
-
-## Config Presets
-
-| Preset        | Intended use                                           | Notes                                                                      |
-| :------------ | :----------------------------------------------------- | :------------------------------------------------------------------------- |
-| `recommended` | Good default for most codebases                        | Focuses on common correctness and safety issues.                           |
-| `strict`      | Tighter policy for teams that want broader enforcement | Includes everything in `recommended` plus stricter schema usage checks.    |
-| `stylistic`   | Naming consistency                                     | Adds naming-convention rules without changing the problem-focused presets. |
-| `all`         | Evaluating every rule, or opting into new rules early  | Enables every rule as an error. New rules join it in minor releases.       |
-
-See [docs/configs.md](docs/configs.md) for the exact rule list in each preset.
-
-## Individual Rules
-
-If you prefer to enable rules one by one, register the plugin and configure only the rules you want:
-
-```js
-import { defineConfig } from 'eslint/config';
-import valibot from 'eslint-plugin-valibot';
-
-export default defineConfig({
-  plugins: {
-    valibot,
-  },
-  rules: {
-    'valibot/no-unguarded-parse': 'error',
-    'valibot/prefer-nullish': 'warn',
-  },
-});
-```
 
 ## Examples
 

@@ -45,6 +45,12 @@ const CommentSchema = v.pipe(
 
 <!-- end auto-generated rule options -->
 
+## Analysis boundaries
+
+Checks and trims are compared only across known built-in validations and trim actions. Transformations, unknown actions, and spreads end the analysis, so an editor suggestion cannot move a trim across a change to the value.
+
+Valibot 1.6's `trimmed()` and `nonTrimmed()` also end the comparison. Moving a trim ahead of either check would change which strings pass.
+
 ## Autofix
 
 No, but the rule offers an editor suggestion that moves the trim action in front of the first reported check. It is a suggestion rather than an autofix because it changes which inputs the schema accepts. No suggestion is offered when the pipe contains comments.
@@ -53,9 +59,3 @@ No, but the rule offers an editor suggestion that moves the trim action in front
 
 - [Valibot pipe() API](https://valibot.dev/api/pipe/)
 - [Valibot trim() API](https://valibot.dev/api/trim/)
-
-## Analysis boundaries
-
-Checks and trims are compared only across known built-in validations and trim actions. Transformations, unknown actions, and spreads end the analysis, so an editor suggestion cannot move a trim across a change to the value.
-
-Valibot 1.6's `trimmed()` and `nonTrimmed()` also end the comparison. Moving a trim ahead of either check would change which strings pass.

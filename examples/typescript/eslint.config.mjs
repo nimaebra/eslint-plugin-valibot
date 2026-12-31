@@ -1,12 +1,13 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 import valibot from 'eslint-plugin-valibot';
 
 const exampleDir = path.dirname(fileURLToPath(import.meta.url));
 
-export default tseslint.config(
+export default defineConfig(
   {
     files: ['src/**/*.ts'],
     languageOptions: {
@@ -16,6 +17,6 @@ export default tseslint.config(
       },
     },
   },
-  ...tseslint.configs.recommended,
-  ...valibot.flatConfigs.strict,
+  tseslint.configs.recommended,
+  valibot.flatConfigs.strict,
 );
